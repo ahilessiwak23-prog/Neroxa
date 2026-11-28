@@ -43,6 +43,10 @@ private fun RookHome() {
     var selectedCoach by remember { mutableStateOf(CoachType.GRANDMASTER) }
     var showSettings by remember { mutableStateOf(false) }
     var blindfold by remember { mutableStateOf(false) }
+    var selectedTrack by remember { mutableStateOf(com.rook.chess.training.TrainingTrack.FOUNDATIONS) }
+    var selectedLessonId by remember { mutableStateOf(com.rook.chess.training.TrainingCatalog.lessons.first().id) }
+    var completedLessons by remember { mutableStateOf(setOf<String>()) }
+    var totalXp by remember { mutableIntStateOf(0) }
 
     Surface(Modifier.fillMaxSize(), color = Ink) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
@@ -72,6 +76,10 @@ private fun RookHome() {
                 Switch(checked = blindfold, onCheckedChange = { blindfold = it })
             }
             CoachPanel(selectedCoach) { selectedCoach = it }
+            TrainingCenterPanel(selectedTrack, selectedLessonId, completedLessons, totalXp,
+                onTrack = { selectedTrack = it; selectedLessonId = com.rook.chess.training.TrainingCatalog.byTrack(it).first().id },
+                onLesson = { selectedLessonId = it },
+                onComplete = { if (selectedLessonId !in completedLessons) { completedLessons = completedLessons + selectedLessonId; totalXp += 37 } })
             if (showSettings) SettingsPanel()
             Text("ROOK  •  BUILD 0.1.0  •  FOUNDATION", color = Muted, fontSize = 10.sp,
                 modifier = Modifier.align(Alignment.CenterHorizontally))
@@ -186,5 +194,77 @@ private fun SettingSwitch(label: String, checked: Boolean, onChange: (Boolean) -
     Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f))
         Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+@Composable
+private fun TrainingCenterPanel(
+    track: com.rook.chess.training.TrainingTrack,
+    lessonId: String,
+    completed: Set<String>,
+    xp: Int,
+    onTrack: (com.rook.chess.training.TrainingTrack) -> Unit,
+    onLesson: (String) -> Unit,
+    onComplete: () -> Unit
+) {
+    val lessons = com.rook.chess.training.TrainingCatalog.byTrack(track)
+    val lesson = com.rook.chess.training.TrainingCatalog.find(lessonId) ?: lessons.first()
+    Column(Modifier.fillMaxWidth().background(Panel, MaterialTheme.shapes.large).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("ROOK TRAINING CENTER", color = Mint, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+        Text("Dein Trainingsplan", fontSize = 21.sp, fontWeight = FontWeight.Bold)
+        Text("Lerne systematisch: Grundlagen, Taktik, Eröffnungen, Strategie und Endspiele.", color = Muted, fontSize = 12.sp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("FORTSCHRITT: " + completed.size + "/" + com.rook.chess.training.TrainingCatalog.lessons.size, Modifier.weight(1f), color = Muted, fontSize = 11.sp)
+            Text(xp.toString() + " XP", color = Mint, fontWeight = FontWeight.Bold)
+        }
+        LinearProgressIndicator(
+            progress = { completed.size.toFloat() / com.rook.chess.training.TrainingCatalog.lessons.size.toFloat() },
+            modifier = Modifier.fillMaxWidth(), color = Mint
+        )
+        com.rook.chess.training.TrainingTrack.entries.forEach { item ->
+            FilterChip(selected = item == track, onClick = { onTrack(item) }, label = { Text(item.label) })
+        }
+        lessons.forEach { item ->
+            Surface(onClick = { onLesson(item.id) }, color = if (item.id == lessonId) Color(0xFF293C36) else Color(0xFF202E38),
+                shape = MaterialTheme.shapes.medium) {
+                Row(Modifier.fillMaxWidth().padding(11.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(item.title, fontWeight = FontWeight.SemiBold)
+                        Text(item.durationMinutes.toString() + " Minuten · Level " + item.level, color = Muted, fontSize = 11.sp)
+                    }
+                    Text(if (item.id in completed) "✓ ERLEDIGT" else "ÖFFNEN", color = Mint, fontSize = 10.sp)
+                }
+            }
+        }
+        Divider(color = Color(0xFF34434B))
+        Text(lesson.title, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Text(lesson.objective, color = Mint, fontSize = 13.sp)
+        Text(lesson.explanation, color = Muted, fontSize = 12.sp)
+        Text("AUFGABE", color = Mint, fontWeight = FontWeight.Bold, fontSize = 10.sp)
+        Text(lesson.challenge, fontSize = 13.sp)
+        Text("COACH-TIPP: " + lesson.coachTip, color = Muted, fontSize = 12.sp)
+        Button(onClick = onComplete, enabled = lesson.id !in completed, modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Ink)) {
+            Text(if (lesson.id in completed) "LEKTION ABGESCHLOSSEN" else "LEKTION ABSCHLIESSEN · +37 XP")
+        }
+        Text("Hinweis: Der Abschluss ist aktuell ein Fortschritts-Demo. Interaktive Aufgaben mit echter Schachstellung folgen.",
+            color = Muted, fontSize = 10.sp)
+    }
+}
+
+@Composable
+private fun CoachAcademyPanel() {
+    val engine = remember { com.rook.chess.coaching.CoachEngine() }
+    Column(Modifier.fillMaxWidth().background(Panel, MaterialTheme.shapes.large).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("COACH AKADEMIE", color = Mint, fontWeight = FontWeight.Bold)
+        CoachType.entries.forEach { coach ->
+            val advice = engine.prompt(coach, com.rook.chess.coaching.ThinkingPhase.BEFORE_MOVE)
+            Text(coach.title, fontWeight = FontWeight.Bold)
+            Text(advice.message, color = Muted, fontSize = 12.sp)
+            Text(advice.questions.first(), fontSize = 12.sp)
+            Text("Training: " + advice.nextDrill, color = Mint, fontSize = 11.sp)
+        }
     }
 }
