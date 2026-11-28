@@ -20,7 +20,7 @@ private val BoardDark = Color(0xFF668477)
 private val BoardPanel = Color(0xFF192630)
 private val BoardMint = Color(0xFFB8F28B)
 
-/** Interactive local chess board backed by kchesslib's legal move generator. */
+/** Interactive local chess board backed by chesslib's legal move generator. */
 @Composable
 fun ChessGamePanel() {
     val board = remember { Board() }
