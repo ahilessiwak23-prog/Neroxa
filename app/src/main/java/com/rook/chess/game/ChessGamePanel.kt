@@ -45,7 +45,7 @@ fun ChessGamePanel() {
                 Text("PARTIE AM BRETT", color = BoardMint, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
                 Text(if (side.contains("WHITE", true)) "Weiß am Zug" else "Schwarz am Zug", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {\n                TextButton(onClick = { if (board.backup.isNotEmpty()) { board.undoMove(); selectedFrom = null; revision++ } }, enabled = board.backup.isNotEmpty()) { Text("ZURÜCK") }\n                TextButton(onClick = { board.loadFromFen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"); selectedFrom = null; revision++ }) { Text("NEUE PARTIE") }\n            }
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {\n                TextButton(onClick = { if (board.getBackup().isNotEmpty()) { board.undoMove(); selectedFrom = null; revision++ } }, enabled = board.backup.isNotEmpty()) { Text("ZURÜCK") }\n                TextButton(onClick = { board.loadFromFen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"); selectedFrom = null; revision++ }) { Text("NEUE PARTIE") }\n            }
         }
         for (rankIndex in 0..7) {
             Row(Modifier.fillMaxWidth()) {
@@ -54,7 +54,7 @@ fun ChessGamePanel() {
                     val rank = (8 - rankIndex).toString()
                     val uci = file + rank
                     val square = Square.valueOf((file + rank).uppercase())
-                    val piece = board.getPiece(square).toString()
+                    val piece = board.getPiece(square).name()
                     val isSelected = selectedFrom == uci
                     val isTarget = uci in legalTargets
                     val base = if ((rankIndex + fileIndex) % 2 == 0) BoardLight else BoardDark
