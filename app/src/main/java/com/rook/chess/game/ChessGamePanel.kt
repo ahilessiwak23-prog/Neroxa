@@ -13,7 +13,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.github.bhlangonijr.chesslib.Board
 import com.github.bhlangonijr.chesslib.Square
-import com.github.bhlangonijr.chesslib.move.Move
+import com.github.bhlangonijr.chesslib.Move
 
 private val BoardLight = Color(0xFFE9E2D0)
 private val BoardDark = Color(0xFF668477)
