@@ -1,15 +1,21 @@
 # ROOK Chess
 
-ROOK is a native Android chess application built with Kotlin and Jetpack Compose.
+ROOK is a native Android chess-training project built with Kotlin and Jetpack Compose.
 
-## Foundation 0.1.0
-- Native Android application shell
-- Dark, chess-focused interface
-- Mode selection: Classical, Blitz, Rapid, Chess960 and Training
-- Board presentation prototype and blindfold-mode entry point
-- Selectable Grandmaster, Tactics, Opening, Endgame and Personal Coach profiles
-- Basic settings panel
-- GitHub Actions workflow for building and uploading a debug APK
+## Current foundation
+- Native Android app shell and chess-focused dark interface.
+- Selectable play modes: Classical, Blitz, Rapid, Chess960 and Training (UI foundation).
+- Board and blindfold-mode preview.
+- Five selectable coach profiles: Grandmaster, Tactics, Opening, Endgame and Personal.
+- Offline coach dialogue with thinking prompts and tailored drills.
+- Training center with five tracks and eight authored lessons.
+- Lesson objectives, explanations, challenges and coach tips.
+- Local in-memory XP and lesson-completion progress.
+- Spaced-repetition scheduling model for review cards.
+- Weekly training-plan model.
+- Time-control presets and clock state model.
+- Move-review data model with quality categories.
+- GitHub Actions workflow for building a debug APK.
 
 ## Build
 Requires JDK 17 and Gradle 8.9:
@@ -20,12 +26,14 @@ gradle :app:assembleDebug
 
 APK output: `app/build/outputs/apk/debug/app-debug.apk`.
 
-## Roadmap
-1. Implement complete legal chess rules, move history, check/checkmate and PGN.
-2. Persist local games and analysis.
-3. Integrate on-device Stockfish with configurable analysis depth.
-4. Connect coach feedback to engine evaluations and player history.
-5. Add puzzles, opening/endgame lessons, replay and clock controls.
-6. Add online play and public-game import through a secure service.
+## Important current limitations
+This is an actively developed foundation, not yet a Chess.com replacement. The visible board is still a non-playable UI preview. The training lessons are explanatory content, and completing a lesson currently records demo progress in memory only. There is not yet a legal chess-rules engine, Stockfish integration, puzzle position validator, PGN importer, account system, online multiplayer, or cloud sync. No engine evaluation is claimed unless a real engine is connected.
 
-**Current limitation:** the board is a UI prototype, not yet a playable chess engine. Coach profiles are selectable foundations; engine-backed coaching is planned.
+## Development roadmap
+1. Add complete legal chess rules, move history, check/checkmate, promotion, castling and en passant.
+2. Connect an on-device Stockfish engine and show principal variations and evaluation.
+3. Turn training lessons into interactive board exercises with validated answers.
+4. Persist games, progress, settings and spaced-repetition cards locally.
+5. Add PGN import/export, game replay, opening explorer and game analysis.
+6. Add secure accounts, online matchmaking, ratings and tournaments.
+7. Polish accessibility, animations, themes and performance.
