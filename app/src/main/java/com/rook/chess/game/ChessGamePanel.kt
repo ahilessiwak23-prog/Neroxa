@@ -45,7 +45,10 @@ fun ChessGamePanel() {
                 Text("PARTIE AM BRETT", color = BoardMint, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
                 Text(if (side.contains("WHITE", true)) "Weiß am Zug" else "Schwarz am Zug", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {\n                TextButton(onClick = { if (board.getBackup().isNotEmpty()) { board.undoMove(); selectedFrom = null; revision++ } }, enabled = board.backup.isNotEmpty()) { Text("ZURÜCK") }\n                TextButton(onClick = { board.loadFromFen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"); selectedFrom = null; revision++ }) { Text("NEUE PARTIE") }\n            }
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(onClick = { if (board.getBackup().isNotEmpty()) { board.undoMove(); selectedFrom = null; revision++ } }, enabled = board.getBackup().isNotEmpty()) { Text("ZURÜCK") }
+                TextButton(onClick = { board.loadFromFen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"); selectedFrom = null; revision++ }) { Text("NEUE PARTIE") }
+            }
         }
         for (rankIndex in 0..7) {
             Row(Modifier.fillMaxWidth()) {
