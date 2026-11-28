@@ -5,7 +5,7 @@ ROOK is a native Android chess-training app built with Kotlin and Jetpack Compos
 ## Implemented foundation
 
 - Native Android app shell and chess-focused dark interface.
-- Interactive local two-player board powered by **kchesslib 1.0.5** (Apache-2.0).
+- Interactive local two-player board powered by **chesslib 1.3.7 (Apache-2.0, JitPack)** (Apache-2.0).
 - Legal move generation, move execution, side-to-move display, check/checkmate/stalemate/draw status.
 - Chess rules delegated to the library, including castling, en passant and promotion move generation.
 - Selectable play-mode UI: Classical, Blitz, Rapid, Chess960 and Training (mode-specific rules/clocks are not yet wired).
