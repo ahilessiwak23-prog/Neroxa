@@ -67,7 +67,7 @@ private fun RookHome() {
             Text("Spiele eine Partie oder trainiere mit spezialisierten Schach-Coaches.", color = Muted)
             Text("SPIELMODUS", color = Mint, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
             ModeSelector(selectedMode) { selectedMode = it }
-            if (blindfold) BlindfoldPanel() else ChessBoard()
+            if (blindfold) BlindfoldPanel() else com.rook.chess.game.ChessGamePanel()
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Blindschach", fontWeight = FontWeight.SemiBold)
