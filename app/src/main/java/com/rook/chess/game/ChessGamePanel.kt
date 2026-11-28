@@ -57,7 +57,7 @@ fun ChessGamePanel() {
                     val rank = (8 - rankIndex).toString()
                     val uci = file + rank
                     val square = Square.valueOf((file + rank).uppercase())
-                    val piece = board.getPiece(square).name()
+                    val piece = board.getPiece(square).name
                     val isSelected = selectedFrom == uci
                     val isTarget = uci in legalTargets
                     val base = if ((rankIndex + fileIndex) % 2 == 0) BoardLight else BoardDark
