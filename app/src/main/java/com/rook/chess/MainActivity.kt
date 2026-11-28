@@ -155,6 +155,7 @@ private fun BlindfoldPanel() {
 
 @Composable
 private fun CoachPanel(selected: CoachType, onSelect: (CoachType) -> Unit) {
+    val advice = remember(selected) { com.rook.chess.coaching.CoachEngine().prompt(selected, com.rook.chess.coaching.ThinkingPhase.BEFORE_MOVE) }
     Column(Modifier.fillMaxWidth().background(Panel, MaterialTheme.shapes.large).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("DEINE COACHES", color = Mint, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
@@ -173,6 +174,9 @@ private fun CoachPanel(selected: CoachType, onSelect: (CoachType) -> Unit) {
             }
         }
         Text("Schwerpunkt: ${selected.focus}", color = Mint, fontSize = 12.sp)
+        Text(advice.message, color = Muted, fontSize = 12.sp)
+        advice.questions.forEach { question -> Text("• " + question, fontSize = 11.sp) }
+        Text("Training: " + advice.nextDrill, color = Mint, fontSize = 11.sp)
     }
 }
 
