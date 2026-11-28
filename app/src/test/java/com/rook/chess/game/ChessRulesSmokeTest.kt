@@ -16,7 +16,7 @@ class ChessRulesSmokeTest {
     @Test
     fun e4ChangesSideAndKeepsTwentyBlackReplies() {
         val board = Board()
-        assertTrue(board.doMove("e4"))
+        assertTrue(board.doMove("e2e4"))
         assertEquals("BLACK", board.getSideToMove().toString())
         assertEquals(20, board.legalMoves().size)
     }
@@ -24,7 +24,7 @@ class ChessRulesSmokeTest {
     @Test
     fun foolMateIsDetectedAsCheckmate() {
         val board = Board()
-        listOf("f3", "e5", "g4", "Qh4#").forEach { san -> assertTrue("Move $san should be accepted", board.doMove(san)) }
+        listOf("f2f3", "e7e5", "g2g4", "d8h4").forEach { uci -> assertTrue("Move $uci should be accepted", board.doMove(uci)) }
         assertTrue(board.isMated)
         assertTrue(board.legalMoves().isEmpty())
     }
