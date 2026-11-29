@@ -129,6 +129,14 @@ private fun RookXApp() {
     var tournamentFormat by remember { mutableStateOf("Schweizer System") }
     var tournamentRounds by remember { mutableIntStateOf(5) }
     var localTournament by remember { mutableStateOf(prefs.getString("local_tournament", "") ?: "") }
+    var gamesPlayed by remember { mutableIntStateOf(prefs.getInt("games_played", 0)) }
+    var whiteWins by remember { mutableIntStateOf(prefs.getInt("white_wins", 0)) }
+    var blackWins by remember { mutableIntStateOf(prefs.getInt("black_wins", 0)) }
+    var gameDraws by remember { mutableIntStateOf(prefs.getInt("game_draws", 0)) }
+    var engineWins by remember { mutableIntStateOf(prefs.getInt("engine_wins", 0)) }
+    var engineLosses by remember { mutableIntStateOf(prefs.getInt("engine_losses", 0)) }
+    var engineDraws by remember { mutableIntStateOf(prefs.getInt("engine_draws", 0)) }
+    var recentGames by remember { mutableStateOf(prefs.getString("recent_games", "") ?: "") }
     var notice by remember { mutableStateOf("") }
 
     val today = LocalDate.now().toString()
@@ -274,7 +282,47 @@ private fun RookXApp() {
                         timeControl = selectedTimeControl, boardTheme = boardTheme,
                         showCoordinates = coordinates, showLegalHints = legalHints,
                         blindfold = blindfold, playAgainstEngine = versusEngine, engineSkill = engineSkill, moveSound = moveSound,
-                        onPositionChanged = { currentFen = it }
+                        onPositionChanged = { currentFen = it },
+                        onGameFinished = { result, notation ->
+                            gamesPlayed += 1
+                            when (result) {
+                                "WHITE_WIN" -> whiteWins += 1
+                                "BLACK_WIN" -> blackWins += 1
+                                "DRAW" -> gameDraws += 1
+                            }
+                            if (versusEngine) {
+                                when (result) {
+                                    "WHITE_WIN" -> engineWins += 1
+                                    "BLACK_WIN" -> engineLosses += 1
+                                    "DRAW" -> engineDraws += 1
+                                }
+                            }
+                            val label = when (result) {
+                                "WHITE_WIN" -> "Weiß gewinnt"
+                                "BLACK_WIN" -> "Schwarz gewinnt"
+                                else -> "Remis"
+                            }
+                            val record = LocalDate.now().toString() + " · " + label + " · " + notation.take(130)
+                            recentGames = (listOf(record) + recentGames.lines().filter { it.isNotBlank() }).take(10).joinToString("\n")
+                            val gameRewardDay = prefs.getString("game_reward_day", "")
+                            val gameRewardCount = if (gameRewardDay == today) prefs.getInt("game_reward_count", 0) else 0
+                            if (gameRewardCount < 3) {
+                                xp += 10
+                                coins += 2
+                                prefs.edit().putString("game_reward_day", today).putInt("game_reward_count", gameRewardCount + 1).apply()
+                            }
+                            prefs.edit()
+                                .putInt("games_played", gamesPlayed)
+                                .putInt("white_wins", whiteWins)
+                                .putInt("black_wins", blackWins)
+                                .putInt("game_draws", gameDraws)
+                                .putInt("engine_wins", engineWins)
+                                .putInt("engine_losses", engineLosses)
+                                .putInt("engine_draws", engineDraws)
+                                .putString("recent_games", recentGames)
+                                .apply()
+                            persistEconomy()
+                        }
                     )
                     Text("Partien auf diesem Gerät sind lokal. Ein gemeinsamer Online-Spielserver ist noch nicht verbunden.", color = Muted, fontSize = 12.sp)
                 }
@@ -505,6 +553,17 @@ private fun RookXApp() {
                         }
                         Text(completedLessons.size.toString() + "/" + TrainingCatalog.lessons.size + " Trainingslektionen abgeschlossen", color = Muted)
                         Text(ownedItems.size.toString() + " kosmetische Gegenstände im Inventar", color = Muted)
+                        Divider(color = Line)
+                        Text("Partiestatistik", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                            Metric("PARTIEN", gamesPlayed.toString(), Modifier.weight(1f))
+                            Metric("WEISS", whiteWins.toString(), Modifier.weight(1f))
+                            Metric("SCHWARZ", blackWins.toString(), Modifier.weight(1f))
+                            Metric("REMIS", gameDraws.toString(), Modifier.weight(1f))
+                        }
+                        Text("Gegen Stockfish · Siege " + engineWins + " · Niederlagen " + engineLosses + " · Remis " + engineDraws, color = Muted, fontSize = 12.sp)
+                        Text("Letzte Partien", fontWeight = FontWeight.Bold)
+                        Text(if (recentGames.isBlank()) "Noch keine abgeschlossenen Partien gespeichert." else recentGames, color = Muted, fontSize = 11.sp)
                         if (notice.isNotBlank()) Text(notice, color = Warm)
                         Text("Das Profil wird momentan lokal auf diesem Gerät gespeichert. E-Mail-Verifizierung, Passwort-Zurücksetzen, Cloud-Synchronisierung, offizielle Titel und öffentliche Ranglisten werden erst mit dem Kontoserver aktiv.", color = Muted, fontSize = 12.sp)
                     }
