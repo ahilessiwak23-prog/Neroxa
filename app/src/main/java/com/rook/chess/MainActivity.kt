@@ -174,6 +174,7 @@ private fun RookXApp() {
     var engineLosses by remember { mutableIntStateOf(prefs.getInt("engine_losses", 0)) }
     var engineDraws by remember { mutableIntStateOf(prefs.getInt("engine_draws", 0)) }
     var recentGames by remember { mutableStateOf(prefs.getString("recent_games", "") ?: "") }
+    var lastGameMessage by remember { mutableStateOf(prefs.getString("last_game_message", "") ?: "") }
     var unlockedAchievements by remember {
         mutableStateOf(prefs.getStringSet("unlocked_achievements", emptySet())?.toSet() ?: emptySet())
     }
@@ -297,6 +298,12 @@ private fun RookXApp() {
                         Text("Dein täglicher Bonus wurde gutgeschrieben. Dein Trainingsfortschritt bleibt auf diesem Gerät gespeichert.", color = Muted)
                         Text("„" + coachAdvice.message + "“", color = Ink, fontWeight = FontWeight.Medium)
                         Text("Dein nächster Schritt: " + coachAdvice.nextDrill, color = Muted, fontSize = 13.sp)
+                        if (lastGameMessage.isNotBlank()) {
+                            Divider(color = Line)
+                            Text("RÜCKMELDUNG ZUR LETZTEN PARTIE", color = Warm, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Text(lastGameMessage, color = Muted, fontSize = 13.sp)
+                            TextButton(onClick = { route = "Analyse" }) { Text("Partie analysieren", color = Ink) }
+                        }
                         ActionButton("Training fortsetzen") { route = "Training" }
                     }
                     CardBlock {
@@ -308,6 +315,16 @@ private fun RookXApp() {
                             OutlinedButton(onClick = { versusEngine = true; route = "Spielen" }, modifier = Modifier.weight(1f)) { Text("Gegen Engine") }
                             OutlinedButton(onClick = { versusEngine = false; route = "Spielen" }, modifier = Modifier.weight(1f)) { Text("Zwei Spieler") }
                         }
+                        OutlinedButton(
+                            onClick = {
+                                versusEngine = true
+                                engineSkill = 0
+                                prefs.edit().putInt("engine_skill", 0).apply()
+                                route = "Spielen"
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Mit Rudi spielen · Anfänger-Stufe") }
+                        Text("Rudi nutzt die niedrigste Engine-Stufe. Sie ist keine gemessene Elo-Wertung.", color = Muted, fontSize = 10.sp)
                     }
                     CardBlock {
                         SectionEyebrow("DEINE BEREICHE")
@@ -406,6 +423,12 @@ private fun RookXApp() {
                                 else -> "Remis"
                             }
                             val record = LocalDate.now().toString() + " · " + label + " · " + notation.take(130)
+                            lastGameMessage = when (result) {
+                                "WHITE_WIN" -> "Stark gespielt! Schau dir in der Analyse an, welche Züge besonders gut waren und wie du den Vorteil aufgebaut hast."
+                                "BLACK_WIN" -> "Diesmal hat Schwarz gewonnen. Kein Problem: Prüfe in der Analyse die größten Bewertungsverluste und nimm eine Sache fürs nächste Spiel mit."
+                                else -> "Ein Remis! Sieh dir an, an welchen Stellen du noch Chancen hattest oder die Stellung ausgeglichen gehalten hast."
+                            }
+                            prefs.edit().putString("last_game_message", lastGameMessage).apply()
                             recentGames = (listOf(record) + recentGames.lines().filter { it.isNotBlank() }).take(10).joinToString("\n")
                             val gameRewardDay = prefs.getString("game_reward_day", "")
                             val gameRewardCount = if (gameRewardDay == today) prefs.getInt("game_reward_count", 0) else 0
