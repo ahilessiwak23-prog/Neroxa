@@ -14,6 +14,7 @@ ROOKX is a native Android chess application built with Kotlin and Jetpack Compos
 - Built-in clocks with increment and timeout handling. Presets cover bullet, blitz, rapid and classical play, and custom controls allow 1–180 minutes plus 0–60 seconds increment.
 - PGN import through Android's file picker. Moves are replayed through legal chess rules. PGN export is also available.
 - Current PGN is persisted locally and the position is restored when returning from another screen.
+- The saved-game archive recognizes common opening prefixes from PGN (including Ruy Lopez, Italian, Sicilian, French, Caro-Kann, Queen's Gambit, King's Indian and others) and displays the opening name and ECO code where recognized.
 
 ### Stockfish and analysis
 - Stockfish 19 is compiled for Android ARM64 during the APK workflow from the official `sf_19` source tag.
