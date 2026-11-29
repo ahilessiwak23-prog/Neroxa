@@ -1,6 +1,7 @@
 package com.rook.chess
 
 import android.os.Bundle
+import android.content.Intent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.BorderStroke
@@ -218,6 +219,7 @@ private fun RookXApp() {
         mutableStateOf(prefs.getStringSet("unlocked_achievements", emptySet())?.toSet() ?: emptySet())
     }
     var notice by remember { mutableStateOf("") }
+    var confirmLocalDataDeletion by remember { mutableStateOf(false) }
 
     val today = LocalDate.now().toString()
     val alreadyClaimed = prefs.getString("daily_reward_date", "") == today
@@ -253,6 +255,28 @@ private fun RookXApp() {
             persistEconomy()
         }
         return newlyUnlocked
+    }
+
+    if (confirmLocalDataDeletion) {
+        AlertDialog(
+            onDismissRequest = { confirmLocalDataDeletion = false },
+            title = { Text("Lokale Daten löschen?") },
+            text = {
+                Text("Dabei werden dein Profilname, XP, ROOK Coins, Erfolge, Partien, PGN-Archiv, Turnierdaten und Einstellungen von diesem Gerät entfernt. Dieser Schritt kann nicht rückgängig gemacht werden.")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    context.deleteSharedPreferences("rookx_local_v1")
+                    confirmLocalDataDeletion = false
+                    val restart = Intent(context, MainActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                    context.startActivity(restart)
+                }) { Text("Alle lokalen Daten löschen", color = Color(0xFF9A3028)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmLocalDataDeletion = false }) { Text("Abbrechen", color = Ink) }
+            }
+        )
     }
 
     Scaffold(
@@ -961,7 +985,14 @@ private fun RookXApp() {
                     }
                     CardBlock {
                         Text("Datenschutz und Konten", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                        Text("Dieses Build speichert Profilname, Fortschritt, Guthaben und Einstellungen lokal. Es sendet diese Daten nicht an einen ROOKX-Server. Eine spätere Online-Version benötigt eine vollständige Datenschutzerklärung, Kontolöschung und Moderationsregeln.", color = Muted, fontSize = 12.sp)
+                        Text("ROOKX läuft in diesem Build offline. Das Android-Manifest fordert keine Internetberechtigung an. Profilname, Partiehistorie, PGN-Archiv, Fortschritt, Guthaben, Turnierpläne und Einstellungen bleiben in den App-Daten auf diesem Gerät. PGN-Dateien werden nur über den Android-Dateiauswahldialog geöffnet oder gespeichert.", color = Muted, fontSize = 12.sp)
+                        Text("Beim Deinstallieren oder Löschen der App-Daten gehen diese lokalen Daten verloren. Es gibt keine Cloud-Wiederherstellung.", color = Muted, fontSize = 12.sp)
+                        OutlinedButton(
+                            onClick = { confirmLocalDataDeletion = true },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF9A3028))
+                        ) { Text("Alle lokalen ROOKX-Daten löschen") }
+                        Text("Für eine spätere Online-Version müssen Serverbetrieb, E-Mail-Konten, Kontolöschung, Moderation, Datenschutzerklärung und Nutzungsbedingungen separat eingerichtet werden.", color = Muted, fontSize = 11.sp)
                     }
                 }
                 else -> route = "Start"
