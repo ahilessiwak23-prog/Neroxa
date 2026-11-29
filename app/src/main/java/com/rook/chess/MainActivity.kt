@@ -25,6 +25,10 @@ import com.rook.chess.game.ChessGamePanel
 import com.rook.chess.game.TimeControl
 import com.rook.chess.training.TrainingCatalog
 import com.rook.chess.training.TrainingTrack
+import com.rook.chess.tournament.LocalTournament
+import com.rook.chess.tournament.MatchResult
+import com.rook.chess.tournament.TournamentEngine
+import com.rook.chess.tournament.TournamentFormat
 import java.time.LocalDate
 
 private val Page = Color(0xFFF5F3EE)
@@ -128,6 +132,10 @@ private fun RookXApp() {
     var tournamentName by remember { mutableStateOf("ROOKX Club Arena") }
     var tournamentFormat by remember { mutableStateOf("Schweizer System") }
     var tournamentRounds by remember { mutableIntStateOf(5) }
+    var participantDraft by remember { mutableStateOf("") }
+    var localTournamentState by remember {
+        mutableStateOf(TournamentEngine.deserialize(prefs.getString("local_tournament_state", null)))
+    }
     var localTournament by remember { mutableStateOf(prefs.getString("local_tournament", "") ?: "") }
     var gamesPlayed by remember { mutableIntStateOf(prefs.getInt("games_played", 0)) }
     var whiteWins by remember { mutableIntStateOf(prefs.getInt("white_wins", 0)) }
@@ -154,6 +162,11 @@ private fun RookXApp() {
 
     fun persistEconomy() {
         prefs.edit().putInt("xp", xp).putInt("coins", coins).apply()
+    }
+
+    fun saveTournamentState(state: LocalTournament) {
+        localTournamentState = state
+        prefs.edit().putString("local_tournament_state", TournamentEngine.serialize(state)).apply()
     }
 
     Scaffold(
@@ -465,27 +478,171 @@ private fun RookXApp() {
                     }
                 }
                 "Turniere" -> {
-                    HeaderCard("Turnierzentrum", "Turnierformat und Ablauf planen. Online-Austragung benötigt einen Server.", "TURNIERE")
+                    HeaderCard("Turnierzentrum", "Erstelle lokale Turniere mit Teilnehmern, Paarungen, Ergebnissen und Tabelle.", "TURNIERE")
                     CardBlock {
-                        OutlinedTextField(value = tournamentName, onValueChange = { tournamentName = it }, label = { Text("Turniername") }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(
+                            value = tournamentName,
+                            onValueChange = { tournamentName = it.take(50) },
+                            label = { Text("Turniername") },
+                            modifier = Modifier.fillMaxWidth()
+                        )
                         Text("Format", fontWeight = FontWeight.SemiBold)
                         listOf("Schweizer System", "K.-o.-System", "Rundenturnier").forEach { format ->
-                            FilterChip(selected = tournamentFormat == format, onClick = { tournamentFormat = format }, label = { Text(format) })
+                            FilterChip(
+                                selected = tournamentFormat == format,
+                                onClick = { tournamentFormat = format },
+                                label = { Text(format) }
+                            )
                         }
-                        Text("Runden: " + tournamentRounds, fontWeight = FontWeight.SemiBold)
-                        Slider(value = tournamentRounds.toFloat(), onValueChange = { tournamentRounds = it.toInt() }, valueRange = 3f..15f, steps = 11)
-                        ActionButton("Turnierplan lokal speichern") {
-                            localTournament = tournamentName + " · " + tournamentFormat + " · " + tournamentRounds + " Runden"
-                            prefs.edit().putString("local_tournament", localTournament).apply()
-                            notice = "Turnierplan auf diesem Gerät gespeichert."
+                        Text("Geplante Runden: " + tournamentRounds, fontWeight = FontWeight.SemiBold)
+                        Slider(
+                            value = tournamentRounds.toFloat(),
+                            onValueChange = { tournamentRounds = it.toInt() },
+                            valueRange = 3f..15f,
+                            steps = 11
+                        )
+                        ActionButton("Neues lokales Turnier anlegen") {
+                            runCatching {
+                                val state = TournamentEngine.create(
+                                    tournamentName,
+                                    TournamentFormat.fromLabel(tournamentFormat),
+                                    tournamentRounds
+                                )
+                                saveTournamentState(state)
+                                notice = "Turnier angelegt. Füge jetzt die Teilnehmer hinzu."
+                            }.onFailure { notice = it.message ?: "Turnier konnte nicht angelegt werden." }
                         }
-                        if (localTournament.isNotBlank()) {
-                            Divider(color = Line)
-                            Text("Gespeicherter Plan", fontWeight = FontWeight.Bold)
-                            Text(localTournament, color = Muted)
-                        }
-                        Text("Noch nicht verbunden: offizielle ROOKX-Events, Online-Paarungen, Live-Tabelle, verifizierte Organisatoren und Titelträger. Dafür braucht ROOKX einen echten Turnier- und Kontoserver.", color = Muted, fontSize = 12.sp)
                     }
+
+                    localTournamentState?.let { tournament ->
+                        CardBlock {
+                            SectionEyebrow("TURNIERSTATUS")
+                            Text(tournament.name, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                            Text(
+                                when {
+                                    tournament.championId != null -> "Turnier beendet · Sieger: " + TournamentEngine.playerName(tournament, tournament.championId)
+                                    tournament.isFinished -> "Geplante Rundenzahl abgeschlossen"
+                                    tournament.currentRound == 0 -> "Bereit zur Teilnehmeraufnahme"
+                                    else -> "Runde " + tournament.currentRound + " von " + tournament.effectiveRoundLimit()
+                                },
+                                color = Warm,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            if (tournament.currentRound == 0) {
+                                OutlinedTextField(
+                                    value = participantDraft,
+                                    onValueChange = { participantDraft = it.take(24) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    label = { Text("Teilnehmername") },
+                                    singleLine = true
+                                )
+                                ActionButton("Teilnehmer hinzufügen", enabled = participantDraft.trim().length >= 2) {
+                                    runCatching {
+                                        saveTournamentState(TournamentEngine.addPlayer(tournament, participantDraft))
+                                        participantDraft = ""
+                                        notice = "Teilnehmer hinzugefügt."
+                                    }.onFailure { notice = it.message ?: "Teilnehmer konnte nicht hinzugefügt werden." }
+                                }
+                            }
+                            Text("Teilnehmer: " + tournament.players.size, color = Muted, fontSize = 12.sp)
+                            tournament.players.forEachIndexed { index, player ->
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text((index + 1).toString() + ". " + player.name, Modifier.weight(1f), fontWeight = FontWeight.Medium)
+                                    Text(player.points.toString() + " Pkt.", color = Warm, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                            if (tournament.players.size >= 2 && !tournament.isFinished) {
+                                ActionButton(
+                                    if (tournament.currentRound == 0) "Erste Runde auslosen" else "Nächste Runde auslosen",
+                                    enabled = tournament.isRoundComplete
+                                ) {
+                                    runCatching {
+                                        saveTournamentState(TournamentEngine.pairNextRound(tournament))
+                                        notice = "Paarungen für Runde " + tournament.currentRound + " erstellt."
+                                    }.onFailure { notice = it.message ?: "Runde konnte nicht ausgelost werden." }
+                                }
+                            }
+                            if (tournament.currentRound > 0) {
+                                Divider(color = Line)
+                                Text("Paarungen · Runde " + tournament.currentRound, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                                tournament.pairings.filter { it.round == tournament.currentRound }.forEach { pairing ->
+                                    Column(
+                                        Modifier.fillMaxWidth().background(Page, RoundedCornerShape(12.dp)).padding(11.dp),
+                                        verticalArrangement = Arrangement.spacedBy(7.dp)
+                                    ) {
+                                        val whiteName = TournamentEngine.playerName(tournament, pairing.whiteId)
+                                        val blackName = TournamentEngine.playerName(tournament, pairing.blackId)
+                                        Text(whiteName + "  –  " + blackName, fontWeight = FontWeight.SemiBold)
+                                        when (pairing.result) {
+                                            MatchResult.WHITE_WIN -> Text("Ergebnis: 1 – 0", color = Warm)
+                                            MatchResult.BLACK_WIN -> Text("Ergebnis: 0 – 1", color = Warm)
+                                            MatchResult.DRAW -> Text("Ergebnis: ½ – ½", color = Warm)
+                                            MatchResult.BYE -> Text("Freilos · 1 Punkt", color = Warm)
+                                            null -> {
+                                                if (pairing.blackId != null) {
+                                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                        TextButton(onClick = {
+                                                            runCatching {
+                                                                saveTournamentState(TournamentEngine.recordResult(tournament, pairing.id, MatchResult.WHITE_WIN))
+                                                            }.onFailure { notice = it.message ?: "Ergebnis konnte nicht gespeichert werden." }
+                                                        }, modifier = Modifier.weight(1f)) { Text("1–0", color = Ink) }
+                                                        if (tournament.format != TournamentFormat.KNOCKOUT) {
+                                                            TextButton(onClick = {
+                                                                runCatching {
+                                                                    saveTournamentState(TournamentEngine.recordResult(tournament, pairing.id, MatchResult.DRAW))
+                                                                }.onFailure { notice = it.message ?: "Ergebnis konnte nicht gespeichert werden." }
+                                                            }, modifier = Modifier.weight(1f)) { Text("½–½", color = Ink) }
+                                                        }
+                                                        TextButton(onClick = {
+                                                            runCatching {
+                                                                saveTournamentState(TournamentEngine.recordResult(tournament, pairing.id, MatchResult.BLACK_WIN))
+                                                            }.onFailure { notice = it.message ?: "Ergebnis konnte nicht gespeichert werden." }
+                                                        }, modifier = Modifier.weight(1f)) { Text("0–1", color = Ink) }
+                                                    }
+                                                } else {
+                                                    Text("Freilos wird automatisch gewertet.", color = Muted, fontSize = 11.sp)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                Divider(color = Line)
+                                Text("Tabelle", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                                TournamentEngine.standings(tournament).forEachIndexed { index, player ->
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text((index + 1).toString() + ". " + player.name, Modifier.weight(1f))
+                                        Text(
+                                            player.points.toString() + " P · " + player.wins + " S · " + player.draws + " R · " + player.losses + " N",
+                                            color = Muted,
+                                            fontSize = 10.sp
+                                        )
+                                    }
+                                }
+                            }
+                            if (tournament.championId != null) {
+                                Text(
+                                    "Turniersieger: " + TournamentEngine.playerName(tournament, tournament.championId),
+                                    color = Warm,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 17.sp
+                                )
+                            }
+                            if (notice.isNotBlank()) Text(notice, color = Warm, fontWeight = FontWeight.SemiBold)
+                            OutlinedButton(onClick = {
+                                localTournamentState = null
+                                prefs.edit().remove("local_tournament_state").apply()
+                                notice = "Lokales Turnier zurückgesetzt."
+                            }, modifier = Modifier.fillMaxWidth()) { Text("Turnier löschen") }
+                        }
+                    } ?: CardBlock {
+                        Text("Noch kein Turnier angelegt.", color = Muted)
+                        Text("Lege oben ein Turnier an, trage die Teilnehmer ein und lose die erste Runde aus.", color = Muted, fontSize = 12.sp)
+                    }
+                    Text(
+                        "Diese Turnierverwaltung läuft lokal auf diesem Gerät. Online-Paarungen, offizielle ROOKX-Turniere, Live-Ranglisten und verifizierte Veranstalter benötigen einen veröffentlichten Server.",
+                        color = Muted,
+                        fontSize = 12.sp
+                    )
                 }
                 "Shop" -> {
                     HeaderCard("ROOKX Shop", "Nur kosmetische Gegenstände. Keine spielstärkenden Käufe.", "SHOP")
