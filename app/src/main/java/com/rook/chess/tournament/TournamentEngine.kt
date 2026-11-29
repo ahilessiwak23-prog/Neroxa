@@ -55,7 +55,7 @@ data class LocalTournament(
         get() = currentRound == 0 || pairings.filter { it.round == currentRound }.all { it.result != null }
 
     val isFinished: Boolean
-        get() = championId != null || (format != TournamentFormat.KNOCKOUT && currentRound >= effectiveRoundLimit())
+        get() = championId != null || currentRound >= effectiveRoundLimit()
 
     fun effectiveRoundLimit(): Int = when (format) {
         TournamentFormat.SWISS -> targetRounds
@@ -269,9 +269,8 @@ object TournamentEngine {
     }
 
     private fun roundRobinPairings(state: LocalTournament, round: Int): List<TournamentPairing> {
-        val order = state.players.map { it.id }.toMutableList()
+        val order = state.players.map { it.id as String? }.toMutableList()
         if (order.size % 2 != 0) order.add(null)
-        val totalRounds = order.size - 1
         repeat(round - 1) {
             val last = order.removeAt(order.lastIndex)
             order.add(1, last)
