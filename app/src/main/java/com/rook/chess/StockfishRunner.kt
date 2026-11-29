@@ -29,9 +29,17 @@ object StockfishRunner {
     fun bestMove(
         context: Context,
         fen: String,
+        skillLevel: Int = 4,
         onFinished: (String?, String?) -> Unit
     ) {
-        run(context, fen, 10, 4, {}, onFinished)
+        val skill = skillLevel.coerceIn(0, 20)
+        val depth = when {
+            skill <= 2 -> 4
+            skill <= 6 -> 6
+            skill <= 12 -> 8
+            else -> 11
+        }
+        run(context, fen, depth, skill, {}, onFinished)
     }
 
     private fun run(
