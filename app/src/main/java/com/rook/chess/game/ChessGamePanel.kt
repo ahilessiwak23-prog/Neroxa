@@ -50,6 +50,7 @@ fun ChessGamePanel(
     blindfold: Boolean,
     playAgainstEngine: Boolean,
     engineSkill: Int,
+    initialPgn: String,
     moveSound: Boolean,
     onPositionChanged: (String) -> Unit,
     onPgnChanged: (String) -> Unit,
@@ -57,8 +58,11 @@ fun ChessGamePanel(
 ) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
-    var board by remember { mutableStateOf(Board()) }
-    var moveList by remember { mutableStateOf(MoveList()) }
+    val restoredGame = remember {
+        if (initialPgn.isBlank()) null else runCatching { parsePgn(initialPgn) }.getOrNull()
+    }
+    var board by remember { mutableStateOf(restoredGame?.first ?: Board()) }
+    var moveList by remember { mutableStateOf(restoredGame?.second ?: MoveList()) }
     var revision by remember { mutableIntStateOf(0) }
     var selectedFrom by remember { mutableStateOf<String?>(null) }
     var flipped by remember { mutableStateOf(false) }
