@@ -153,9 +153,21 @@ object TournamentEngine {
         return state.copy(players = updatedPlayers, pairings = updatedPairings, championId = champion)
     }
 
+    /**
+     * Buchholz tie-break: sum of the current tournament points scored by
+     * every opponent this player has faced. Byes are not opponents.
+     */
+    fun buchholzScore(state: LocalTournament, playerId: String): Int {
+        val player = state.players.firstOrNull { it.id == playerId } ?: return 0
+        return player.opponents.sumOf { opponentId ->
+            state.players.firstOrNull { it.id == opponentId }?.points ?: 0
+        }
+    }
+
     fun standings(state: LocalTournament): List<TournamentPlayer> =
         state.players.sortedWith(
             compareByDescending<TournamentPlayer> { it.points }
+                .thenByDescending { buchholzScore(state, it.id) }
                 .thenByDescending { it.wins }
                 .thenByDescending { it.draws }
                 .thenBy { it.name.lowercase() }
