@@ -54,7 +54,7 @@ fun ChessGamePanel(
     moveSound: Boolean,
     onPositionChanged: (String) -> Unit,
     onPgnChanged: (String) -> Unit,
-    onGameFinished: (String, String) -> Unit
+    onGameFinished: (String, String, String) -> Unit
 ) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
@@ -90,7 +90,7 @@ fun ChessGamePanel(
         gameResultReported = true
         val notation = runCatching { moveList.toSanWithMoveNumbers() }
             .getOrElse { moveList.joinToString(" ") { it.toString() } }
-        onGameFinished(result, notation)
+        onGameFinished(result, notation, buildPgn(moveList, board))
     }
 
     fun publishPosition() {
