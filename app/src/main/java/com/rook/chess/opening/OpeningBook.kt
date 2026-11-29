@@ -19,7 +19,7 @@ object OpeningBook {
         OpeningMatch("Sizilianische Verteidigung", listOf("e4", "c5"), "B20"),
         OpeningMatch("Französische Verteidigung", listOf("e4", "e6"), "C00"),
         OpeningMatch("Caro-Kann-Verteidigung", listOf("e4", "c6"), "B10"),
-        OpeningMatch("Pirc-Verteidigung", listOf("e4", "d6"), "B prefix"),
+        OpeningMatch("Pirc-Verteidigung", listOf("e4", "d6"), "B07"),
         OpeningMatch("Damengambit", listOf("d4", "d5", "c4"), "D06"),
         OpeningMatch("Slawische Verteidigung", listOf("d4", "d5", "c4", "c6"), "D10"),
         OpeningMatch("Königsindische Verteidigung", listOf("d4", "Nf6", "c4", "g6"), "E60"),
