@@ -53,6 +53,23 @@ private fun RookTheme(content: @Composable () -> Unit) {
     )
 }
 
+private val introSteps = listOf(
+    "Dein Schachplatz" to "ROOKX vereint Schachpartien, Training, Coaches und deine persönliche Sammlung. Die App startet mit lokal gespeicherten Daten.",
+    "Partie am Brett" to "Wähle eine Zeitkontrolle, spiele lokal zu zweit oder aktiviere Stockfish. Das Brett prüft legale Züge, zeigt die Zugliste und kann PGN-Dateien importieren und exportieren.",
+    "Stockfish und Analyse" to "Stockfish läuft direkt auf unterstützten ARM64-Android-Geräten. Du kannst seine Spielstärke wählen und Stellungen mit einer Engine-Bewertung und Hauptvariante analysieren.",
+    "Training und Coaches" to "Die fünf Trainingsbereiche enthalten Lektionen und Wissensfragen. Coaches geben offline verfügbare Hinweise. Bereits abgeschlossene Lektionen und XP bleiben gespeichert.",
+    "Turniere und Shop" to "Du kannst Turnierpläne lokal vorbereiten und kosmetische Bretter mit ROOK Coins erwerben. Coins haben keinen Geldwert und bringen keinen Spielvorteil.",
+    "Profil und Online-Funktionen" to "Dein Profil, Fortschritt und Einstellungen sind in dieser Version lokal. Online-Konten, verifizierte Titel, Ranglisten, Chat, Live-Matchmaking und offizielle Turniere benötigen noch einen angebundenen ROOKX-Server."
+)
+
+private fun engineStrengthLabel(level: Int): String = when {
+    level <= 2 -> "Sehr niedrig"
+    level <= 6 -> "Niedrig"
+    level <= 12 -> "Mittel"
+    level <= 16 -> "Hoch"
+    else -> "Sehr hoch"
+}
+
 private data class QuizQuestion(val prompt: String, val options: List<String>, val answer: Int, val explanation: String)
 
 private fun questionFor(id: String): QuizQuestion = when (id) {
@@ -86,7 +103,8 @@ private fun questionFor(id: String): QuizQuestion = when (id) {
 private fun RookXApp() {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("rookx_local_v1", android.content.Context.MODE_PRIVATE) }
-    var route by remember { mutableStateOf("Start") }
+    var tutorialStep by remember { mutableIntStateOf(0) }
+    var route by remember { mutableStateOf(if (prefs.getBoolean("tutorial_seen", false)) "Start" else "Einführung") }
     var xp by remember { mutableIntStateOf(prefs.getInt("xp", 0)) }
     var coins by remember { mutableIntStateOf(prefs.getInt("coins", 0)) }
     var username by remember { mutableStateOf(prefs.getString("username", "Schachfreund") ?: "Schachfreund") }
@@ -98,6 +116,7 @@ private fun RookXApp() {
     var moveSound by remember { mutableStateOf(prefs.getBoolean("move_sound", true)) }
     var blindfold by remember { mutableStateOf(false) }
     var versusEngine by remember { mutableStateOf(false) }
+    var engineSkill by remember { mutableIntStateOf(prefs.getInt("engine_skill", 5)) }
     var selectedTimeControl by remember { mutableStateOf(TimeControl.BLITZ_3_2) }
     var selectedCoach by remember { mutableStateOf(CoachType.GRANDMASTER) }
     var selectedTrack by remember { mutableStateOf(TrainingTrack.FOUNDATIONS) }
@@ -159,6 +178,44 @@ private fun RookXApp() {
         ) {
             TopBrand(route) { route = "Einstellungen" }
             when (route) {
+                "Einführung" -> {
+                    val step = introSteps[tutorialStep.coerceIn(0, introSteps.lastIndex)]
+                    HeaderCard("Willkommen bei ROOKX", "Die kurze Einführung erklärt dir die wichtigsten Bereiche und was auf diesem Gerät bereits funktioniert.", "START") {
+                        LinearProgressIndicator(
+                            progress = { (tutorialStep + 1).toFloat() / introSteps.size.toFloat() },
+                            modifier = Modifier.fillMaxWidth(),
+                            color = Warm
+                        )
+                        Text("SCHRITT " + (tutorialStep + 1) + " VON " + introSteps.size, color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    }
+                    CardBlock {
+                        Text(step.first, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                        Text(step.second, color = Muted, fontSize = 14.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = { tutorialStep = (tutorialStep - 1).coerceAtLeast(0) },
+                                enabled = tutorialStep > 0,
+                                modifier = Modifier.weight(1f)
+                            ) { Text("Zurück") }
+                            Button(
+                                onClick = {
+                                    if (tutorialStep < introSteps.lastIndex) {
+                                        tutorialStep++
+                                    } else {
+                                        prefs.edit().putBoolean("tutorial_seen", true).apply()
+                                        route = "Start"
+                                    }
+                                },
+                                modifier = Modifier.weight(1f),
+                                colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Color.White)
+                            ) { Text(if (tutorialStep == introSteps.lastIndex) "Einführung beenden" else "Weiter") }
+                        }
+                        TextButton(onClick = {
+                            prefs.edit().putBoolean("tutorial_seen", true).apply()
+                            route = "Start"
+                        }, modifier = Modifier.align(Alignment.End)) { Text("Überspringen", color = Muted) }
+                    }
+                }
                 "Start" -> {
                     HeaderCard("Willkommen bei ROOKX", "Klassisches Schach. Durchdachtes Training. Deine nächsten Züge.", "DEIN SCHACHPLATZ") {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -201,12 +258,22 @@ private fun RookXApp() {
                             FilterChip(selected = selectedTimeControl == time, onClick = { selectedTimeControl = time }, label = { Text(time.name) })
                         }
                         SettingToggle("Gegen Stockfish", "Du spielst Weiß; Stockfish antwortet mit Schwarz.", versusEngine) { versusEngine = it }
+                        if (versusEngine) {
+                            Text("Engine-Stärke: " + engineStrengthLabel(engineSkill) + " · Stufe " + engineSkill, fontWeight = FontWeight.SemiBold)
+                            Slider(
+                                value = engineSkill.toFloat(),
+                                onValueChange = { engineSkill = it.toInt(); prefs.edit().putInt("engine_skill", engineSkill).apply() },
+                                valueRange = 0f..20f,
+                                steps = 19
+                            )
+                            Text("Die Stufe ist keine Elo-Angabe. Niedrigere Werte verwenden eine kleinere Suchtiefe und die Stockfish-Schwächung.", color = Muted, fontSize = 11.sp)
+                        }
                         SettingToggle("Blindschach", "Brett ausblenden und Züge in Notation eingeben.", blindfold) { blindfold = it }
                     }
                     ChessGamePanel(
                         timeControl = selectedTimeControl, boardTheme = boardTheme,
                         showCoordinates = coordinates, showLegalHints = legalHints,
-                        blindfold = blindfold, playAgainstEngine = versusEngine, moveSound = moveSound,
+                        blindfold = blindfold, playAgainstEngine = versusEngine, engineSkill = engineSkill, moveSound = moveSound,
                         onPositionChanged = { currentFen = it }
                     )
                     Text("Partien auf diesem Gerät sind lokal. Ein gemeinsamer Online-Spielserver ist noch nicht verbunden.", color = Muted, fontSize = 12.sp)
@@ -456,6 +523,7 @@ private fun RookXApp() {
                         }
                         Text("Brettdesign: " + boardTheme, color = Muted)
                         ActionButton("Zum Shop für weitere Bretter") { route = "Shop" }
+                        ActionButton("Einführung erneut ansehen") { tutorialStep = 0; route = "Einführung" }
                     }
                     CardBlock {
                         Text("Datenschutz und Konten", fontWeight = FontWeight.Bold, fontSize = 18.sp)
