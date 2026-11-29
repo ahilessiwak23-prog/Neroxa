@@ -122,6 +122,9 @@ private fun RookXApp() {
     var versusEngine by remember { mutableStateOf(false) }
     var engineSkill by remember { mutableIntStateOf(prefs.getInt("engine_skill", 5)) }
     var selectedTimeControl by remember { mutableStateOf(TimeControl.BLITZ_3_2) }
+    var showCustomClock by remember { mutableStateOf(false) }
+    var customMinutesText by remember { mutableStateOf("10") }
+    var customIncrementText by remember { mutableStateOf("0") }
     var selectedCoach by remember { mutableStateOf(CoachType.GRANDMASTER) }
     var selectedTrack by remember { mutableStateOf(TrainingTrack.FOUNDATIONS) }
     var selectedLessonId by remember { mutableStateOf(TrainingCatalog.lessons.first().id) }
@@ -272,11 +275,52 @@ private fun RookXApp() {
                     }
                 }
                 "Spielen" -> {
+                    if (showCustomClock) {
+                        AlertDialog(
+                            onDismissRequest = { showCustomClock = false },
+                            title = { Text("Eigene Zeitkontrolle") },
+                            text = {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedTextField(
+                                        value = customMinutesText,
+                                        onValueChange = { customMinutesText = it.filter(Char::isDigit).take(3) },
+                                        label = { Text("Minuten pro Spieler") },
+                                        singleLine = true
+                                    )
+                                    OutlinedTextField(
+                                        value = customIncrementText,
+                                        onValueChange = { customIncrementText = it.filter(Char::isDigit).take(2) },
+                                        label = { Text("Inkrement in Sekunden") },
+                                        singleLine = true
+                                    )
+                                    Text("Erlaubt: 1–180 Minuten und 0–60 Sekunden Inkrement.", color = Muted, fontSize = 11.sp)
+                                }
+                            },
+                            confirmButton = {
+                                TextButton(onClick = {
+                                    val minutes = customMinutesText.toIntOrNull()
+                                    val increment = customIncrementText.toIntOrNull()
+                                    if (minutes != null && minutes in 1..180 && increment != null && increment in 0..60) {
+                                        selectedTimeControl = TimeControl("Eigene " + minutes + "+" + increment, minutes * 60, increment)
+                                        showCustomClock = false
+                                    } else {
+                                        notice = "Bitte gib gültige Werte für Minuten und Inkrement ein."
+                                    }
+                                }) { Text("Übernehmen", color = Ink) }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { showCustomClock = false }) { Text("Abbrechen", color = Muted) }
+                            }
+                        )
+                    }
                     HeaderCard("Partie am Brett", "Legale Schachzüge, Zugliste, Partieuhren und PGN-Dateien.", "SPIELEN")
                     CardBlock {
                         SectionEyebrow("ZEITKONTROLLE")
                         TimeControl.presets.forEach { time ->
                             FilterChip(selected = selectedTimeControl == time, onClick = { selectedTimeControl = time }, label = { Text(time.name) })
+                        }
+                        OutlinedButton(onClick = { showCustomClock = true }, modifier = Modifier.fillMaxWidth()) {
+                            Text(if (selectedTimeControl.name.startsWith("Eigene")) selectedTimeControl.name else "Eigene Zeitkontrolle")
                         }
                         SettingToggle("Gegen Stockfish", "Du spielst Weiß; Stockfish antwortet mit Schwarz.", versusEngine) { versusEngine = it }
                         if (versusEngine) {
