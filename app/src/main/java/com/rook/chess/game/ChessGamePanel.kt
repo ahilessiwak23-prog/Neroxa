@@ -33,6 +33,7 @@ import com.github.bhlangonijr.chesslib.Board
 import com.github.bhlangonijr.chesslib.Square
 import com.github.bhlangonijr.chesslib.move.Move
 import com.github.bhlangonijr.chesslib.move.MoveList
+import com.rook.chess.StockfishRunner
 import java.time.LocalDate
 
 private val BoardPanel = Color(0xFFFFFFFF)
@@ -106,7 +107,7 @@ fun ChessGamePanel(
                     statusMessage = error
                 } else if (uci != null) {
                     runCatching {
-                        val engineMove = board.fromUci(uci)
+                        val engineMove = Move(uci, board.getSideToMove())
                         if (!board.doMove(engineMove)) error("Stockfish-Zug war in der aktuellen Stellung nicht legal.")
                         moveList.add(engineMove)
                         clock = clock.completeMove(timeControl)
