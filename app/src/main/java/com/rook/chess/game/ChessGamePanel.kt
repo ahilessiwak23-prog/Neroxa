@@ -108,7 +108,7 @@ fun ChessGamePanel(
     }
 
     fun requestEngineMove() {
-        if (!playAgainstEngine || engineThinking || gameOver || !board.getSideToMove().toString().contains("BLACK", true)) return
+        if (!playAgainstEngine || engineThinking || board.isMated || board.isStaleMate || board.isDraw || !board.getSideToMove().toString().contains("BLACK", true)) return
         engineThinking = true
         statusMessage = "Stockfish berechnet einen Zug …"
         StockfishRunner.bestMove(context, board.getFen(), engineSkill) { uci, error ->
