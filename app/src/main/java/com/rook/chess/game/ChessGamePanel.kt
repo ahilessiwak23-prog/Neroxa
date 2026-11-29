@@ -231,7 +231,17 @@ fun ChessGamePanel(
         }
     }
 
-    LaunchedEffect(fen) { onPositionChanged(fen) }
+    LaunchedEffect(fen) {
+        onPositionChanged(fen)
+    }
+    LaunchedEffect(fen, playAgainstEngine) {
+        if (playAgainstEngine &&
+            board.getSideToMove().toString().contains("BLACK", true) &&
+            !board.isMated && !board.isStaleMate && !board.isDraw
+        ) {
+            requestEngineMove()
+        }
+    }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
