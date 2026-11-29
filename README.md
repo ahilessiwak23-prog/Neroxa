@@ -36,6 +36,7 @@ Stockfish is distributed under GPL-3.0-or-later. Its license notice and correspo
 - Local tournament setup and participant management.
 - Pairing logic for Swiss, knockout and round-robin formats.
 - Bye handling, result entry, standings and a locally stored champion.
+- Swiss standings now apply Buchholz as the first tie-break after tournament points, with the value shown beside each player.
 - Unit tests cover tournament pairings and results.
 
 ### Profile, settings and shop
