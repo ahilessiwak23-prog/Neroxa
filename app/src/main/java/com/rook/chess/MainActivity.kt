@@ -735,10 +735,15 @@ private fun RookXApp() {
                                 }
                             }
                             Text("Teilnehmer: " + tournament.players.size, color = Muted, fontSize = 12.sp)
-                            tournament.players.forEachIndexed { index, player ->
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text((index + 1).toString() + ". " + player.name, Modifier.weight(1f), fontWeight = FontWeight.Medium)
-                                    Text(player.points.toString() + " Pkt.", color = Warm, fontWeight = FontWeight.Bold)
+                            tournament.let { current ->
+                                TournamentEngine.standings(current).forEachIndexed { index, player ->
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text((index + 1).toString() + ". " + player.name, Modifier.weight(1f), fontWeight = FontWeight.Medium)
+                                        Column(horizontalAlignment = Alignment.End) {
+                                            Text(player.points.toString() + " Pkt.", color = Warm, fontWeight = FontWeight.Bold)
+                                            Text("Buchholz " + TournamentEngine.buchholzScore(current, player.id), color = Muted, fontSize = 9.sp)
+                                        }
+                                    }
                                 }
                             }
                             if (tournament.players.size >= 2 && !tournament.isFinished) {
