@@ -96,7 +96,7 @@ fun ChessGamePanel(
     }
 
     fun requestEngineMove() {
-        if (!playAgainstEngine || engineThinking || gameOver || !side.contains("BLACK", true)) return
+        if (!playAgainstEngine || engineThinking || gameOver || !board.getSideToMove().toString().contains("BLACK", true)) return
         engineThinking = true
         statusMessage = "Stockfish berechnet einen Zug …"
         StockfishRunner.bestMove(context, board.getFen()) { uci, error ->
@@ -210,8 +210,8 @@ fun ChessGamePanel(
                 TextButton(onClick = { flipped = !flipped }) { Text("BRETT DREHEN", color = BoardInk, fontSize = 10.sp) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ClockCard("WEISS", formatClock(clock.whiteMillis), clock.activeWhite && clock.running)
-                ClockCard("SCHWARZ", formatClock(clock.blackMillis), !clock.activeWhite && clock.running)
+                ClockCard("WEISS", formatClock(clock.whiteMillis), clock.activeWhite && clock.running, Modifier.weight(1f))
+                ClockCard("SCHWARZ", formatClock(clock.blackMillis), !clock.activeWhite && clock.running, Modifier.weight(1f))
             }
 
             if (blindfold) {
@@ -385,9 +385,9 @@ fun ChessGamePanel(
 }
 
 @Composable
-private fun ClockCard(label: String, time: String, active: Boolean) {
+private fun ClockCard(label: String, time: String, active: Boolean, modifier: Modifier = Modifier) {
     Column(
-        Modifier.weight(1f).background(if (active) Color(0xFFEFE8DC) else Color(0xFFF5F3EE), RoundedCornerShape(10.dp))
+        modifier.background(if (active) Color(0xFFEFE8DC) else Color(0xFFF5F3EE), RoundedCornerShape(10.dp))
             .padding(horizontal = 12.dp, vertical = 9.dp)
     ) {
         Text(label, color = BoardMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
@@ -408,14 +408,16 @@ private fun buildPgn(moveList: MoveList, board: Board): String {
         else -> "*"
     }
     val fenTag = if (moveList.startFen != "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1") {
-        "[SetUp ""1""]\n[FEN """ + moveList.startFen + """]\n"
+        "[SetUp \"1\"]\n[FEN \"" + moveList.startFen + "\"]\n"
     } else ""
     val moves = runCatching { moveList.toSanWithMoveNumbers() }.getOrElse { moveList.joinToString(" ") { it.toString() } }
-    return "[Event ""ROOKX Local Game""]\n[Site ""ROOKX Android""]\n[Date """ + LocalDate.now().toString().replace("-", ".") + """]\n[Round ""-""]\n[White ""Local Player""]\n[Black ""Local Player""]\n[Result """ + result + """]\n" + fenTag + "\n" + moves + " " + result + "\n"
+    return "[Event \"ROOKX Local Game\"]\n[Site \"ROOKX Android\"]\n[Date \"" +
+        LocalDate.now().toString().replace("-", ".") + "\"]\n[Round \"-\"]\n[White \"Local Player\"]\n" +
+        "[Black \"Local Player\"]\n[Result \"" + result + "\"]\n" + fenTag + "\n" + moves + " " + result + "\n"
 }
 
 private fun parsePgn(pgn: String): Pair<Board, MoveList> {
-    val fen = Regex("(?m)^\\[FEN\\s+""([^""]+)""\\]\\s*$").find(pgn)?.groupValues?.getOrNull(1)
+    val fen = Regex("(?m)^\\[FEN\\s+\"([^\"]+)\"\\]\\s*$").find(pgn)?.groupValues?.getOrNull(1)
         ?: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
     val movesOnly = pgn
         .replace(Regex("(?m)^\\[[^\\]]*\\]\\s*$"), " ")
@@ -425,8 +427,13 @@ private fun parsePgn(pgn: String): Pair<Board, MoveList> {
         .replace(Regex("\\$\\d+"), " ")
         .replace(Regex("\\s+"), " ")
         .trim()
+    val moveTokens = movesOnly.split(Regex("\\s+"))
+        .filter { it !in setOf("1-0", "0-1", "1/2-1/2", "*") }
+        .map { it.trim().trimEnd('!', '?') }
+        .filter { it.isNotBlank() && it != "e.p." }
+        .joinToString(" ")
     val moveList = MoveList(fen)
-    moveList.loadFromSan(movesOnly)
+    moveList.loadFromSan(moveTokens)
     val board = Board()
     board.loadFromFen(fen)
     moveList.forEach { if (!board.doMove(it)) error("Ungültiger Zug: " + it.toString()) }
