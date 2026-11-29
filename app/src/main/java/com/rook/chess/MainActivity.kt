@@ -878,7 +878,7 @@ private fun RookXApp() {
                 else -> route = "Start"
             }
             Spacer(Modifier.height(6.dp))
-            Text("ROOKX · 0.3.0 · KLASSISCHES SCHACH", color = Muted, fontSize = 10.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
+            Text("ROOKX · 0.4.0 · KLASSISCHES SCHACH", color = Muted, fontSize = 10.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
         }
     }
 }
