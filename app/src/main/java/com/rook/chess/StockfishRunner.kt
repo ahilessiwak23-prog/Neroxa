@@ -2,6 +2,7 @@ package com.rook.chess
 
 import android.content.Context
 import com.github.bhlangonijr.chesslib.Board
+import com.github.bhlangonijr.chesslib.move.Move
 import com.github.bhlangonijr.chesslib.move.MoveList
 import com.rook.chess.analysis.MoveReview
 import java.io.BufferedReader
@@ -162,7 +163,7 @@ object StockfishRunner {
                         san = sanTokens.getOrNull(index) ?: moveList[index].toString(),
                         evaluationBeforeCp = before.scoreCp,
                         evaluationAfterCp = afterForMover,
-                        bestMoveSan = before.bestMove,
+                        bestMoveSan = before.bestMove?.let { uciToSan(positions[index], it) },
                         quality = MoveReview.classifyMove(before.scoreCp, afterForMover)
                     )
                 }
@@ -180,17 +181,17 @@ object StockfishRunner {
         if ("upperbound" in tokens || "lowerbound" in tokens) return null
         val scoreIndex = tokens.indexOf("score")
         if (scoreIndex < 0 || scoreIndex + 2 >= tokens.size) return null
-        val value = tokens[scoreIndex + 2].toIntOrNull() ?: return null
-        return when (tokens[scoreIndex + 1]) {
-            "cp" -> value
-            "mate" -> when {
-                value > 0 -> 100_000 - (kotlin.math.abs(value) * 100)
-                value < 0 -> -100_000 + (kotlin.math.abs(value) * 100)
-                else -> -100_000
-            }
-            else -> null
-        }
+        if (tokens[scoreIndex + 1] != "cp") return null
+        return tokens[scoreIndex + 2].toIntOrNull()
     }
+
+    private fun uciToSan(fen: String, uci: String): String? = runCatching {
+        val board = Board()
+        board.loadFromFen(fen)
+        val moves = MoveList(fen)
+        moves.add(Move(uci, board.getSideToMove()))
+        moves.toSan().trim()
+    }.getOrNull()
 
     private fun run(
         context: Context,
