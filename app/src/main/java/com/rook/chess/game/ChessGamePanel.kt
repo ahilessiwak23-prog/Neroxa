@@ -51,7 +51,8 @@ fun ChessGamePanel(
     playAgainstEngine: Boolean,
     engineSkill: Int,
     moveSound: Boolean,
-    onPositionChanged: (String) -> Unit
+    onPositionChanged: (String) -> Unit,
+    onGameFinished: (String, String) -> Unit
 ) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
@@ -65,6 +66,7 @@ fun ChessGamePanel(
     var engineThinking by remember { mutableStateOf(false) }
     var statusMessage by remember { mutableStateOf("Wähle eine Figur und danach ein markiertes Zielfeld.") }
     var lastExportText by remember { mutableStateOf("") }
+    var gameResultReported by remember { mutableStateOf(false) }
     var clock by remember(timeControl) { mutableStateOf(ClockState.start(timeControl)) }
     val fen = board.getFen()
     val side = board.getSideToMove().toString()
@@ -76,6 +78,14 @@ fun ChessGamePanel(
     }
     val sanText = remember(revision) {
         runCatching { moveList.toSanWithMoveNumbers() }.getOrElse { moveList.joinToString(" ") { it.toString() } }
+    }
+
+    fun reportGameResult(result: String) {
+        if (gameResultReported) return
+        gameResultReported = true
+        val notation = runCatching { moveList.toSanWithMoveNumbers() }
+            .getOrElse { moveList.joinToString(" ") { it.toString() } }
+        onGameFinished(result, notation)
     }
 
     fun publishPosition() {
@@ -114,6 +124,20 @@ fun ChessGamePanel(
                         clock = clock.completeMove(timeControl)
                         publishPosition()
                         statusMessage = "Stockfish hat " + uci + " gespielt."
+                        when {
+                            board.isMated && board.getSideToMove().toString().contains("WHITE", true) -> {
+                                clock = clock.copy(running = false)
+                                reportGameResult("BLACK_WIN")
+                            }
+                            board.isMated -> {
+                                clock = clock.copy(running = false)
+                                reportGameResult("WHITE_WIN")
+                            }
+                            board.isStaleMate || board.isDraw -> {
+                                clock = clock.copy(running = false)
+                                reportGameResult("DRAW")
+                            }
+                        }
                     }.onFailure { statusMessage = "Engine-Zug konnte nicht übernommen werden: " + (it.message ?: "unbekannter Fehler") }
                 } else {
                     statusMessage = "Stockfish hat keinen Zug zurückgegeben."
@@ -142,8 +166,21 @@ fun ChessGamePanel(
             board.isKingAttacked -> "Schach! Prüfe deine Verteidigung."
             else -> if (board.getSideToMove().toString().contains("WHITE", true)) "Weiß ist am Zug." else "Schwarz ist am Zug."
         }
-        if (board.isMated || board.isStaleMate || board.isDraw) clock = clock.copy(running = false)
-        else if (allowEngineReply && playAgainstEngine && board.getSideToMove().toString().contains("BLACK", true)) requestEngineMove()
+        when {
+            board.isMated && board.getSideToMove().toString().contains("WHITE", true) -> {
+                clock = clock.copy(running = false)
+                reportGameResult("BLACK_WIN")
+            }
+            board.isMated -> {
+                clock = clock.copy(running = false)
+                reportGameResult("WHITE_WIN")
+            }
+            board.isStaleMate || board.isDraw -> {
+                clock = clock.copy(running = false)
+                reportGameResult("DRAW")
+            }
+        }
+        if (!gameOver && allowEngineReply && playAgainstEngine && board.getSideToMove().toString().contains("BLACK", true)) requestEngineMove()
     }
 
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -154,6 +191,7 @@ fun ChessGamePanel(
                 val imported = parsePgn(pgn)
                 board = imported.first
                 moveList = imported.second
+                gameResultReported = true
                 clock = ClockState.start(timeControl, board.getSideToMove().toString().contains("WHITE", true)).copy(running = false)
                 statusMessage = "PGN importiert: " + moveList.size + " Halbzüge wurden legal nachgespielt."
                 publishPosition()
@@ -180,7 +218,10 @@ fun ChessGamePanel(
             val now = SystemClock.elapsedRealtime()
             clock = clock.tick(now - previous)
             previous = now
-            if (clock.flagged) statusMessage = if (clock.activeWhite) "Zeit abgelaufen – Schwarz gewinnt auf Zeit." else "Zeit abgelaufen – Weiß gewinnt auf Zeit."
+            if (clock.flagged) {
+                statusMessage = if (clock.activeWhite) "Zeit abgelaufen – Schwarz gewinnt auf Zeit." else "Zeit abgelaufen – Weiß gewinnt auf Zeit."
+                reportGameResult(if (clock.activeWhite) "BLACK_WIN" else "WHITE_WIN")
+            }
         }
     }
 
@@ -348,18 +389,20 @@ fun ChessGamePanel(
                             newList.forEach { rebuilt.doMove(it) }
                             board = rebuilt
                             moveList = newList
+                            gameResultReported = false
                             clock = ClockState.start(timeControl, board.getSideToMove().toString().contains("WHITE", true))
                             publishPosition()
                             statusMessage = "Letzter Zug zurückgenommen. Uhr neu gestartet."
                         }
                     },
-                    enabled = moveList.isNotEmpty() && !engineThinking,
+                    enabled = moveList.isNotEmpty() && !engineThinking && !gameOver,
                     modifier = Modifier.weight(1f)
                 ) { Text("ZURÜCK") }
                 OutlinedButton(
                     onClick = {
                         board = Board()
                         moveList = MoveList()
+                        gameResultReported = false
                         pendingPromotion = emptyList()
                         clock = ClockState.start(timeControl)
                         publishPosition()
