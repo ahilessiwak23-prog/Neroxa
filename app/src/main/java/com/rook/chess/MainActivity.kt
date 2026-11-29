@@ -16,10 +16,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val Ink = Color(0xFF101820)
-private val Panel = Color(0xFF192630)
-private val Mint = Color(0xFFB8F28B)
-private val Muted = Color(0xFF9BAAB3)
+private val Ink = Color(0xFFF7F6F2)
+private val Panel = Color(0xFFFFFFFF)
+private val Mint = Color(0xFF242424)
+private val Muted = Color(0xFF686868)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -53,8 +53,8 @@ private fun RookHome() {
             verticalArrangement = Arrangement.spacedBy(18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("ROOK", fontSize = 31.sp, fontWeight = FontWeight.Black, letterSpacing = 4.sp)
-                    Text("DENKE. BERECHNE. SPIELE.", color = Muted, fontSize = 10.sp, letterSpacing = 2.sp)
+                    Text("ROOKX", fontSize = 31.sp, fontWeight = FontWeight.Black, letterSpacing = 3.sp, color = Color(0xFF111111))
+                    Text("SCHACH · TRAINING · TURNIERE", color = Muted, fontSize = 10.sp, letterSpacing = 1.2.sp)
                 }
                 TextButton(onClick = { showSettings = !showSettings }) { Text("EINSTELLUNGEN") }
             }
@@ -63,9 +63,9 @@ private fun RookHome() {
                 StatPill("LEVEL", "Alle Stärken")
                 StatPill("MODUS", selectedMode)
             }
-            Text("Dein nächster Zug beginnt hier.", fontSize = 23.sp, fontWeight = FontWeight.Bold)
+            Text("Dein nächster Zug beginnt hier.", fontSize = 23.sp, fontWeight = FontWeight.Bold, color = Color(0xFF171717))
             Text("Spiele eine Partie oder trainiere mit spezialisierten Schach-Coaches.", color = Muted)
-            Text("SPIELMODUS", color = Mint, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+            Text("SPIELMODUS", color = Color(0xFF333333), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
             ModeSelector(selectedMode) { selectedMode = it }
             if (blindfold) BlindfoldPanel() else com.rook.chess.game.ChessGamePanel()
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -81,7 +81,7 @@ private fun RookHome() {
                 onLesson = { selectedLessonId = it },
                 onComplete = { if (selectedLessonId !in completedLessons) { completedLessons = completedLessons + selectedLessonId; totalXp += 37 } })
             if (showSettings) SettingsPanel()
-            Text("ROOK  •  BUILD 0.1.0  •  FOUNDATION", color = Muted, fontSize = 10.sp,
+            Text("ROOKX  •  BUILD 0.2.0", color = Muted, fontSize = 10.sp,
                 modifier = Modifier.align(Alignment.CenterHorizontally))
         }
     }
@@ -91,7 +91,7 @@ private fun RookHome() {
 private fun StatPill(label: String, value: String) {
     Column(Modifier.background(Panel, MaterialTheme.shapes.medium).padding(horizontal = 12.dp, vertical = 9.dp)) {
         Text(label, color = Muted, fontSize = 9.sp, letterSpacing = 1.sp)
-        Text(value, color = Mint, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Text(value, color = Color(0xFF222222), fontSize = 12.sp, fontWeight = FontWeight.Bold)
     }
 }
 
