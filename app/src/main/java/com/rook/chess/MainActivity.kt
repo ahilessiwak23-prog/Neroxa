@@ -31,6 +31,7 @@ import com.rook.chess.training.TrainingTrack
 import com.rook.chess.tournament.LocalTournament
 import com.rook.chess.tournament.MatchResult
 import com.rook.chess.tournament.TournamentEngine
+import com.rook.chess.opening.OpeningBook
 import com.rook.chess.tournament.TournamentFormat
 import org.json.JSONArray
 import org.json.JSONObject
@@ -929,6 +930,9 @@ private fun RookXApp() {
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Text(game.date + " · " + game.result, fontWeight = FontWeight.SemiBold)
+                                    OpeningBook.identify(game.pgn)?.let { opening ->
+                                        Text(opening.name + " · " + opening.eco, color = Warm, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                                    }
                                     Text(game.notation.ifBlank { "Keine Zugnotation verfügbar." }, color = Muted, fontSize = 10.sp, maxLines = 2)
                                     TextButton(
                                         onClick = {
