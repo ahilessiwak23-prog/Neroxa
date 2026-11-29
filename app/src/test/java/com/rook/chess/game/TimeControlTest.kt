@@ -31,6 +31,21 @@ class TimeControlTest {
     }
 
     @Test
+    fun allMasterPlanTimeControlsAreAvailableAndValid() {
+        assertEquals(13, TimeControl.presets.size)
+        assertEquals(60, TimeControl.BULLET.initialSeconds)
+        assertEquals(1, TimeControl.BULLET_1_1.incrementSeconds)
+        assertEquals(120, TimeControl.BULLET_2_1.initialSeconds)
+        assertEquals(180, TimeControl.BLITZ_3_0.initialSeconds)
+        assertEquals(300, TimeControl.BLITZ_5_3.initialSeconds)
+        assertEquals(600, TimeControl.RAPID_10_5.initialSeconds)
+        assertEquals(5, TimeControl.RAPID_10_5.incrementSeconds)
+        assertEquals(3600, TimeControl.CLASSICAL_60_0.initialSeconds)
+        assertEquals(5400, TimeControl.CLASSICAL_90_30.initialSeconds)
+        assertTrue(TimeControl.presets.all { it.initialSeconds > 0 && it.incrementSeconds >= 0 })
+    }
+
+    @Test
     fun stoppedClockDoesNotLoseTimeOrReceiveIncrement() {
         val stopped = ClockState.start(TimeControl("Test", 60)).copy(running = false)
         val after = stopped.tick(20_000).completeMove(TimeControl("Test", 60, 5))
