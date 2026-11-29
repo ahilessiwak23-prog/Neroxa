@@ -65,22 +65,22 @@ class TournamentEngineTest {
         state = TournamentEngine.recordResult(state, secondPair.id, MatchResult.WHITE_WIN)
 
         val anna = state.players.first { it.name == "Anna" }
-        val ben = state.players.first { it.name == "Ben" }
+        val cem = state.players.first { it.name == "Cem" }
         val annaPair = state.pairings.first { it.whiteId == anna.id || it.blackId == anna.id }
-        val benPair = state.pairings.first { it.whiteId == ben.id || it.blackId == ben.id }
+        val cemPair = state.pairings.first { it.whiteId == cem.id || it.blackId == cem.id }
         val annaOpponentId = if (annaPair.whiteId == anna.id) annaPair.blackId else annaPair.whiteId
-        val benOpponentId = if (benPair.whiteId == ben.id) benPair.blackId else benPair.whiteId
+        val cemOpponentId = if (cemPair.whiteId == cem.id) cemPair.blackId else cemPair.whiteId
         val adjusted = state.copy(players = state.players.map {
             when (it.id) {
                 annaOpponentId -> it.copy(points = 2)
-                benOpponentId -> it.copy(points = 0)
+                cemOpponentId -> it.copy(points = 0)
                 else -> it
             }
         })
 
         assertEquals(2, anna.points)
-        assertEquals(2, ben.points)
-        assertTrue(TournamentEngine.buchholzScore(adjusted, anna.id) > TournamentEngine.buchholzScore(adjusted, ben.id))
+        assertEquals(2, cem.points)
+        assertTrue(TournamentEngine.buchholzScore(adjusted, anna.id) > TournamentEngine.buchholzScore(adjusted, cem.id))
         assertEquals(anna.id, TournamentEngine.standings(adjusted).first().id)
     }
 
