@@ -31,6 +31,8 @@ import com.rook.chess.tournament.LocalTournament
 import com.rook.chess.tournament.MatchResult
 import com.rook.chess.tournament.TournamentEngine
 import com.rook.chess.tournament.TournamentFormat
+import org.json.JSONArray
+import org.json.JSONObject
 import java.time.LocalDate
 
 private val Page = Color(0xFFF5F3EE)
@@ -74,6 +76,40 @@ private fun engineStrengthLabel(level: Int): String = when {
     level <= 12 -> "Mittel"
     level <= 16 -> "Hoch"
     else -> "Sehr hoch"
+}
+
+private data class SavedGameRecord(
+    val date: String,
+    val result: String,
+    val notation: String,
+    val pgn: String
+)
+
+private fun loadSavedGameArchive(json: String): List<SavedGameRecord> = runCatching {
+    val array = JSONArray(json)
+    (0 until array.length()).mapNotNull { index ->
+        val item = array.optJSONObject(index) ?: return@mapNotNull null
+        SavedGameRecord(
+            date = item.optString("date"),
+            result = item.optString("result"),
+            notation = item.optString("notation"),
+            pgn = item.optString("pgn")
+        ).takeIf { it.pgn.isNotBlank() }
+    }
+}.getOrDefault(emptyList())
+
+private fun saveGameArchive(games: List<SavedGameRecord>): String {
+    val array = JSONArray()
+    games.forEach { game ->
+        array.put(
+            JSONObject()
+                .put("date", game.date)
+                .put("result", game.result)
+                .put("notation", game.notation)
+                .put("pgn", game.pgn)
+        )
+    }
+    return array.toString()
 }
 
 private data class QuizQuestion(val prompt: String, val options: List<String>, val answer: Int, val explanation: String)
@@ -174,6 +210,9 @@ private fun RookXApp() {
     var engineLosses by remember { mutableIntStateOf(prefs.getInt("engine_losses", 0)) }
     var engineDraws by remember { mutableIntStateOf(prefs.getInt("engine_draws", 0)) }
     var recentGames by remember { mutableStateOf(prefs.getString("recent_games", "") ?: "") }
+    var savedGameArchive by remember {
+        mutableStateOf(loadSavedGameArchive(prefs.getString("saved_games_json", "[]") ?: "[]"))
+    }
     var lastGameMessage by remember { mutableStateOf(prefs.getString("last_game_message", "") ?: "") }
     var unlockedAchievements by remember {
         mutableStateOf(prefs.getStringSet("unlocked_achievements", emptySet())?.toSet() ?: emptySet())
@@ -403,7 +442,7 @@ private fun RookXApp() {
                         moveSound = moveSound,
                         onPositionChanged = { currentFen = it },
                         onPgnChanged = { currentGamePgn = it; prefs.edit().putString("current_game_pgn", it).apply() },
-                        onGameFinished = { result, notation ->
+                        onGameFinished = { result, notation, fullPgn ->
                             gamesPlayed += 1
                             when (result) {
                                 "WHITE_WIN" -> whiteWins += 1
@@ -430,6 +469,10 @@ private fun RookXApp() {
                             }
                             prefs.edit().putString("last_game_message", lastGameMessage).apply()
                             recentGames = (listOf(record) + recentGames.lines().filter { it.isNotBlank() }).take(10).joinToString("\n")
+                            savedGameArchive = (listOf(
+                                SavedGameRecord(LocalDate.now().toString(), label, notation, fullPgn)
+                            ) + savedGameArchive).take(30)
+                            prefs.edit().putString("saved_games_json", saveGameArchive(savedGameArchive)).apply()
                             val gameRewardDay = prefs.getString("game_reward_day", "")
                             val gameRewardCount = if (gameRewardDay == today) prefs.getInt("game_reward_count", 0) else 0
                             if (gameRewardCount < 3) {
@@ -846,6 +889,29 @@ private fun RookXApp() {
                         Text("Gegen Stockfish · Siege " + engineWins + " · Niederlagen " + engineLosses + " · Remis " + engineDraws, color = Muted, fontSize = 12.sp)
                         Text("Letzte Partien", fontWeight = FontWeight.Bold)
                         Text(if (recentGames.isBlank()) "Noch keine abgeschlossenen Partien gespeichert." else recentGames, color = Muted, fontSize = 11.sp)
+                        Divider(color = Line)
+                        Text("PGN-Archiv · letzte 30 Partien", fontWeight = FontWeight.Bold)
+                        if (savedGameArchive.isEmpty()) {
+                            Text("Hier erscheinen beendete Partien mit vollständiger PGN-Zugfolge.", color = Muted, fontSize = 11.sp)
+                        } else {
+                            savedGameArchive.take(10).forEachIndexed { index, game ->
+                                Column(
+                                    Modifier.fillMaxWidth().background(Page, RoundedCornerShape(10.dp)).padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(game.date + " · " + game.result, fontWeight = FontWeight.SemiBold)
+                                    Text(game.notation.ifBlank { "Keine Zugnotation verfügbar." }, color = Muted, fontSize = 10.sp, maxLines = 2)
+                                    TextButton(
+                                        onClick = {
+                                            currentGamePgn = game.pgn
+                                            prefs.edit().putString("current_game_pgn", game.pgn).apply()
+                                            route = "Analyse"
+                                        },
+                                        modifier = Modifier.align(Alignment.End)
+                                    ) { Text("Partie mit Stockfish analysieren", color = Ink, fontSize = 11.sp) }
+                                }
+                            }
+                        }
                         if (notice.isNotBlank()) Text(notice, color = Warm)
                         Text("Das Profil wird momentan lokal auf diesem Gerät gespeichert. E-Mail-Verifizierung, Passwort-Zurücksetzen, Cloud-Synchronisierung, offizielle Titel und öffentliche Ranglisten werden erst mit dem Kontoserver aktiv.", color = Muted, fontSize = 12.sp)
                     }
