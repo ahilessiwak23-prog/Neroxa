@@ -3,272 +3,579 @@ package com.rook.chess
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.rook.chess.coaching.CoachEngine
+import com.rook.chess.coaching.ThinkingPhase
+import com.rook.chess.game.ChessGamePanel
+import com.rook.chess.game.TimeControl
+import com.rook.chess.training.TrainingCatalog
+import com.rook.chess.training.TrainingTrack
+import java.time.LocalDate
 
-private val Ink = Color(0xFFF7F6F2)
-private val Panel = Color(0xFFFFFFFF)
-private val Mint = Color(0xFF242424)
-private val Muted = Color(0xFF686868)
+private val Page = Color(0xFFF5F3EE)
+private val Paper = Color(0xFFFFFFFF)
+private val Ink = Color(0xFF171717)
+private val Muted = Color(0xFF6D6A64)
+private val Warm = Color(0xFF8A765F)
+private val Line = Color(0xFFE5E0D7)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { RookTheme { RookHome() } }
+        setContent { RookTheme { RookXApp() } }
     }
 }
 
 @Composable
 private fun RookTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = darkColorScheme(primary = Mint, background = Ink, surface = Panel,
-            onBackground = Color.White, onSurface = Color.White),
+        colorScheme = lightColorScheme(
+            primary = Ink, onPrimary = Color.White, secondary = Warm, onSecondary = Color.White,
+            background = Page, onBackground = Ink, surface = Paper, onSurface = Ink,
+            surfaceVariant = Color(0xFFECE7DE), onSurfaceVariant = Muted, outline = Line
+        ),
         content = content
     )
 }
 
+private data class QuizQuestion(val prompt: String, val options: List<String>, val answer: Int, val explanation: String)
+
+private fun questionFor(id: String): QuizQuestion = when (id) {
+    "center-01" -> QuizQuestion("Welche vier Felder bilden das klassische Zentrum?",
+        listOf("e4, d4, e5 und d5", "a1, h1, a8 und h8", "b1, g1, b8 und g8"), 0,
+        "Das Zentrum besteht aus e4, d4, e5 und d5. Kontrolle dort gibt Figuren mehr Bewegungsfreiheit.")
+    "develop-01" -> QuizQuestion("Was ist ein wichtiges Eröffnungsziel?",
+        listOf("Leichtfiguren entwickeln und den König sichern", "Dieselbe Figur ohne Grund immer wieder ziehen", "Möglichst früh alle Randbauern bewegen"), 0,
+        "Entwicklung und Königssicherheit helfen, die Figuren aktiv ins Spiel zu bringen.")
+    "king-01" -> QuizQuestion("Was erreicht die Rochade normalerweise?",
+        listOf("Der König wird sicherer und ein Turm kommt ins Spiel", "Die Dame wird automatisch getauscht", "Ein Bauer darf zwei Felder zurückziehen"), 0,
+        "Bei der Rochade zieht der König zwei Felder und der Turm springt auf das Feld neben ihm.")
+    "fork-01" -> QuizQuestion("Was beschreibt eine Schachgabel?",
+        listOf("Eine Figur greift zwei oder mehr Ziele gleichzeitig an", "Zwei Könige stehen nebeneinander", "Ein Zug wird rückgängig gemacht"), 0,
+        "Bei einer Gabel bedroht eine Figur mehrere Ziele. Der Gegner kann oft nicht alle gleichzeitig retten.")
+    "pin-01" -> QuizQuestion("Was ist eine absolute Fesselung?",
+        listOf("Eine Figur darf nicht ziehen, weil sonst der eigene König im Schach wäre", "Eine Figur steht am Brettrand", "Eine Figur kann nicht geschlagen werden"), 0,
+        "Bei einer absoluten Fesselung würde das Wegziehen den eigenen König einem Angriff aussetzen.")
+    "italian-01" -> QuizQuestion("Worauf zielt der weiße Läufer nach 1.e4 e5 2.Sf3 Sc6 3.Lc4 besonders?",
+        listOf("Auf das Feld f7", "Auf das Feld a2", "Auf das Feld h7"), 0,
+        "Der Läufer auf c4 übt Druck auf f7 aus, das zu Beginn nur vom König gedeckt wird.")
+    "opposition-01" -> QuizQuestion("Was bedeutet direkte Opposition im Königsendspiel?",
+        listOf("Die Könige stehen sich mit einem Feld Abstand gegenüber", "Beide Könige stehen in derselben Ecke", "Beide Könige stehen auf derselben Farbe"), 0,
+        "Die direkte Opposition ist ein wichtiges Werkzeug, um Zugang zu Schlüsselfeldern zu gewinnen.")
+    else -> QuizQuestion("Was ist ein dauerhaft schwaches Feld?",
+        listOf("Ein Feld, das gegnerische Bauern kaum oder nicht mehr kontrollieren können", "Ein Feld, auf dem eine Dame steht", "Ein Feld direkt neben dem König"), 0,
+        "Ein dauerhaft schwaches Feld kann ein guter Vorposten für Springer oder andere Figuren werden.")
+}
+
 @Composable
-private fun RookHome() {
-    var selectedMode by remember { mutableStateOf("Klassisch") }
-    var selectedCoach by remember { mutableStateOf(CoachType.GRANDMASTER) }
-    var showSettings by remember { mutableStateOf(false) }
+private fun RookXApp() {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("rookx_local_v1", android.content.Context.MODE_PRIVATE) }
+    var route by remember { mutableStateOf("Start") }
+    var xp by remember { mutableIntStateOf(prefs.getInt("xp", 0)) }
+    var coins by remember { mutableIntStateOf(prefs.getInt("coins", 0)) }
+    var username by remember { mutableStateOf(prefs.getString("username", "Schachfreund") ?: "Schachfreund") }
+    var completedLessons by remember { mutableStateOf(prefs.getStringSet("completed_lessons", emptySet())?.toSet() ?: emptySet()) }
+    var ownedItems by remember { mutableStateOf(prefs.getStringSet("owned_items", setOf("board_classic"))?.toSet() ?: setOf("board_classic")) }
+    var boardTheme by remember { mutableStateOf(prefs.getString("board_theme", "classic") ?: "classic") }
+    var coordinates by remember { mutableStateOf(prefs.getBoolean("coordinates", true)) }
+    var legalHints by remember { mutableStateOf(prefs.getBoolean("legal_hints", true)) }
+    var moveSound by remember { mutableStateOf(prefs.getBoolean("move_sound", true)) }
     var blindfold by remember { mutableStateOf(false) }
-    var selectedTrack by remember { mutableStateOf(com.rook.chess.training.TrainingTrack.FOUNDATIONS) }
-    var selectedLessonId by remember { mutableStateOf(com.rook.chess.training.TrainingCatalog.lessons.first().id) }
-    var completedLessons by remember { mutableStateOf(setOf<String>()) }
-    var totalXp by remember { mutableIntStateOf(0) }
+    var versusEngine by remember { mutableStateOf(false) }
+    var selectedTimeControl by remember { mutableStateOf(TimeControl.BLITZ_3_2) }
+    var selectedCoach by remember { mutableStateOf(CoachType.GRANDMASTER) }
+    var selectedTrack by remember { mutableStateOf(TrainingTrack.FOUNDATIONS) }
+    var selectedLessonId by remember { mutableStateOf(TrainingCatalog.lessons.first().id) }
+    var selectedAnswer by remember { mutableIntStateOf(-1) }
+    var answerChecked by remember { mutableStateOf(false) }
+    var currentFen by remember { mutableStateOf("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1") }
+    var profileNameDraft by remember { mutableStateOf(username) }
+    var tournamentName by remember { mutableStateOf("ROOKX Club Arena") }
+    var tournamentFormat by remember { mutableStateOf("Schweizer System") }
+    var tournamentRounds by remember { mutableIntStateOf(5) }
+    var localTournament by remember { mutableStateOf(prefs.getString("local_tournament", "") ?: "") }
+    var notice by remember { mutableStateOf("") }
 
-    Surface(Modifier.fillMaxSize(), color = Ink) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("ROOKX", fontSize = 31.sp, fontWeight = FontWeight.Black, letterSpacing = 3.sp, color = Color(0xFF111111))
-                    Text("SCHACH · TRAINING · TURNIERE", color = Muted, fontSize = 10.sp, letterSpacing = 1.2.sp)
-                }
-                TextButton(onClick = { showSettings = !showSettings }) { Text("EINSTELLUNGEN") }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatPill("OFFLINE", "Bereit")
-                StatPill("LEVEL", "Alle Stärken")
-                StatPill("MODUS", selectedMode)
-            }
-            Text("Dein nächster Zug beginnt hier.", fontSize = 23.sp, fontWeight = FontWeight.Bold, color = Color(0xFF171717))
-            Text("Spiele eine Partie oder trainiere mit spezialisierten Schach-Coaches.", color = Muted)
-            Text("SPIELMODUS", color = Color(0xFF333333), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-            ModeSelector(selectedMode) { selectedMode = it }
-            if (blindfold) BlindfoldPanel() else com.rook.chess.game.ChessGamePanel()
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Blindschach", fontWeight = FontWeight.SemiBold)
-                    Text("Brett ausblenden und Züge im Kopf verfolgen", color = Muted, fontSize = 12.sp)
-                }
-                Switch(checked = blindfold, onCheckedChange = { blindfold = it })
-            }
-            CoachPanel(selectedCoach) { selectedCoach = it }
-            TrainingCenterPanel(selectedTrack, selectedLessonId, completedLessons, totalXp,
-                onTrack = { selectedTrack = it; selectedLessonId = com.rook.chess.training.TrainingCatalog.byTrack(it).first().id },
-                onLesson = { selectedLessonId = it },
-                onComplete = { if (selectedLessonId !in completedLessons) { completedLessons = completedLessons + selectedLessonId; totalXp += 37 } })
-            if (showSettings) SettingsPanel()
-            Text("ROOKX  •  BUILD 0.2.0", color = Muted, fontSize = 10.sp,
-                modifier = Modifier.align(Alignment.CenterHorizontally))
+    val today = LocalDate.now().toString()
+    val alreadyClaimed = prefs.getString("daily_reward_date", "") == today
+    LaunchedEffect(Unit) {
+        if (!alreadyClaimed) {
+            xp += 10
+            coins += 2
+            prefs.edit().putInt("xp", xp).putInt("coins", coins).putString("daily_reward_date", today).apply()
         }
     }
-}
 
-@Composable
-private fun StatPill(label: String, value: String) {
-    Column(Modifier.background(Panel, MaterialTheme.shapes.medium).padding(horizontal = 12.dp, vertical = 9.dp)) {
-        Text(label, color = Muted, fontSize = 9.sp, letterSpacing = 1.sp)
-        Text(value, color = Color(0xFF222222), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+    val level = 1 + xp / 200
+    val coachAdvice = remember(selectedCoach) { CoachEngine().prompt(selectedCoach, ThinkingPhase.BEFORE_MOVE) }
+
+    fun persistEconomy() {
+        prefs.edit().putInt("xp", xp).putInt("coins", coins).apply()
     }
-}
 
-@Composable
-private fun ModeSelector(selected: String, onSelect: (String) -> Unit) {
-    val modes = listOf("Klassisch", "Blitz", "Rapid", "960", "Training")
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        modes.chunked(3).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                row.forEach { mode ->
-                    FilterChip(selected = selected == mode, onClick = { onSelect(mode) },
-                        label = { Text(mode) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = Mint, selectedLabelColor = Ink))
+    Scaffold(
+        containerColor = Page,
+        bottomBar = {
+            NavigationBar(containerColor = Paper, contentColor = Ink) {
+                val tabs = listOf("Start", "Spielen", "Training", "Mehr", "Profil")
+                val icons = listOf("⌂", "♟", "▤", "•••", "◉")
+                tabs.forEachIndexed { index, tab ->
+                    val selected = when (tab) {
+                        "Mehr" -> route in listOf("Mehr", "Coaches", "Analyse", "Turniere", "Shop", "Einstellungen")
+                        else -> route == tab
+                    }
+                    NavigationBarItem(
+                        selected = selected, onClick = { route = tab; notice = "" },
+                        icon = { Text(icons[index], fontSize = 19.sp, fontWeight = FontWeight.Bold) },
+                        label = { Text(tab, fontSize = 11.sp) },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = Ink, selectedTextColor = Ink, indicatorColor = Color(0xFFEAE3D8),
+                            unselectedIconColor = Muted, unselectedTextColor = Muted
+                        )
+                    )
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun ChessBoard() {
-    val pieces = remember {
-        listOf("♜","♞","♝","♛","♚","♝","♞","♜","♟","♟","♟","♟","♟","♟","♟","♟",
-            "","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","","",
-            "♙","♙","♙","♙","♙","♙","♙","♙","♖","♘","♗","♕","♔","♗","♘","♖")
-    }
-    var selected by remember { mutableIntStateOf(-1) }
-    Column(Modifier.fillMaxWidth().background(Panel, MaterialTheme.shapes.large).padding(10.dp)) {
-        for (rank in 0..7) {
-            Row {
-                for (file in 0..7) {
-                    val index = rank * 8 + file
-                    val light = (rank + file) % 2 == 0
-                    val square = if (selected == index) Mint else if (light) Color(0xFFE5E1D8) else Color(0xFF668477)
-                    Box(Modifier.weight(1f).aspectRatio(1f).background(square), contentAlignment = Alignment.Center) {
-                        TextButton(onClick = { selected = if (selected == index) -1 else index },
-                            contentPadding = PaddingValues(0.dp), modifier = Modifier.fillMaxSize()) {
-                            Text(pieces[index], fontSize = 29.sp,
-                                color = if (pieces[index].isNotEmpty() && index < 32) Ink else Color.White)
+    ) { padding ->
+        Column(
+            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            TopBrand(route) { route = "Einstellungen" }
+            when (route) {
+                "Start" -> {
+                    HeaderCard("Willkommen bei ROOKX", "Klassisches Schach. Durchdachtes Training. Deine nächsten Züge.", "DEIN SCHACHPLATZ") {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Metric("LEVEL", level.toString(), Modifier.weight(1f))
+                            Metric("XP", xp.toString(), Modifier.weight(1f))
+                            Metric("COINS", coins.toString(), Modifier.weight(1f))
+                        }
+                    }
+                    CardBlock {
+                        SectionEyebrow("TAGESCOACH")
+                        Text("Hallo, " + username + ".", fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                        Text("Dein täglicher Bonus wurde gutgeschrieben. Dein Trainingsfortschritt bleibt auf diesem Gerät gespeichert.", color = Muted)
+                        Text("„" + coachAdvice.message + "“", color = Ink, fontWeight = FontWeight.Medium)
+                        Text("Dein nächster Schritt: " + coachAdvice.nextDrill, color = Muted, fontSize = 13.sp)
+                        ActionButton("Training fortsetzen") { route = "Training" }
+                    }
+                    CardBlock {
+                        SectionEyebrow("SCHNELLSTART")
+                        Text("Wähle deine Partie", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Text("Lokales Spiel für zwei Personen auf einem Gerät oder gegen Stockfish.", color = Muted)
+                        ActionButton("Partie starten") { route = "Spielen" }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { versusEngine = true; route = "Spielen" }, modifier = Modifier.weight(1f)) { Text("Gegen Engine") }
+                            OutlinedButton(onClick = { versusEngine = false; route = "Spielen" }, modifier = Modifier.weight(1f)) { Text("Zwei Spieler") }
+                        }
+                    }
+                    CardBlock {
+                        SectionEyebrow("DEINE BEREICHE")
+                        MoreRow("Coaches", "Fünf Trainerprofile und der Anfänger-Coach") { route = "Coaches" }
+                        MoreRow("Analyse", "PGN importieren und Stockfish-Auswertung starten") { route = "Analyse" }
+                        MoreRow("Turniere", "Lokale Turnierverwaltung und Online-Status") { route = "Turniere" }
+                        MoreRow("Shop", "Bretter und Profiloptik mit ROOK Coins") { route = "Shop" }
+                    }
+                }
+                "Spielen" -> {
+                    HeaderCard("Partie am Brett", "Legale Schachzüge, Zugliste, Partieuhren und PGN-Dateien.", "SPIELEN")
+                    CardBlock {
+                        SectionEyebrow("ZEITKONTROLLE")
+                        TimeControl.presets.forEach { time ->
+                            FilterChip(selected = selectedTimeControl == time, onClick = { selectedTimeControl = time }, label = { Text(time.name) })
+                        }
+                        SettingToggle("Gegen Stockfish", "Du spielst Weiß; Stockfish antwortet mit Schwarz.", versusEngine) { versusEngine = it }
+                        SettingToggle("Blindschach", "Brett ausblenden und Züge in Notation eingeben.", blindfold) { blindfold = it }
+                    }
+                    ChessGamePanel(
+                        timeControl = selectedTimeControl, boardTheme = boardTheme,
+                        showCoordinates = coordinates, showLegalHints = legalHints,
+                        blindfold = blindfold, playAgainstEngine = versusEngine, moveSound = moveSound,
+                        onPositionChanged = { currentFen = it }
+                    )
+                    Text("Partien auf diesem Gerät sind lokal. Ein gemeinsamer Online-Spielserver ist noch nicht verbunden.", color = Muted, fontSize = 12.sp)
+                }
+                "Training" -> {
+                    HeaderCard("Training Center", "Interaktive Wissensfragen, Fortschritt, XP und Wiederholung.", "LERNEN")
+                    CardBlock {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Dein Fortschritt", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                                Text(completedLessons.size.toString() + " von " + TrainingCatalog.lessons.size + " Lektionen abgeschlossen", color = Muted, fontSize = 12.sp)
+                            }
+                            Text(xp.toString() + " XP", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        }
+                        LinearProgressIndicator(
+                            progress = { completedLessons.size.toFloat() / TrainingCatalog.lessons.size.coerceAtLeast(1) },
+                            modifier = Modifier.fillMaxWidth(), color = Warm
+                        )
+                        TrainingTrack.entries.forEach { track ->
+                            FilterChip(selected = selectedTrack == track, onClick = {
+                                selectedTrack = track
+                                selectedLessonId = TrainingCatalog.byTrack(track).first().id
+                                selectedAnswer = -1
+                                answerChecked = false
+                            }, label = { Text(track.label) })
+                        }
+                        TrainingCatalog.byTrack(selectedTrack).forEach { lesson ->
+                            Surface(
+                                onClick = { selectedLessonId = lesson.id; selectedAnswer = -1; answerChecked = false },
+                                color = if (selectedLessonId == lesson.id) Color(0xFFF0EAE0) else Paper,
+                                shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, Line)
+                            ) {
+                                Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(lesson.title, fontWeight = FontWeight.SemiBold)
+                                        Text("Level " + lesson.level + " · " + lesson.durationMinutes + " Minuten", color = Muted, fontSize = 11.sp)
+                                    }
+                                    Text(if (lesson.id in completedLessons) "ERLEDIGT" else "ÖFFNEN", color = Warm, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                    val lesson = TrainingCatalog.find(selectedLessonId) ?: TrainingCatalog.lessons.first()
+                    val q = questionFor(lesson.id)
+                    CardBlock {
+                        SectionEyebrow("LEKTION")
+                        Text(lesson.title, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                        Text(lesson.objective, color = Warm, fontWeight = FontWeight.SemiBold)
+                        Text(lesson.explanation, color = Muted)
+                        Text(q.prompt, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        q.options.forEachIndexed { index, option ->
+                            Row(
+                                Modifier.fillMaxWidth().clickable { selectedAnswer = index; answerChecked = false }
+                                    .background(if (selectedAnswer == index) Color(0xFFF0EAE0) else Page, RoundedCornerShape(10.dp))
+                                    .padding(9.dp), verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                RadioButton(selected = selectedAnswer == index, onClick = { selectedAnswer = index; answerChecked = false })
+                                Text(option, Modifier.weight(1f), fontSize = 13.sp)
+                            }
+                        }
+                        if (answerChecked) {
+                            val correct = selectedAnswer == q.answer
+                            Text(if (correct) "Richtig. Gut erkannt." else "Noch nicht richtig. Schau dir die Erklärung an.",
+                                color = if (correct) Color(0xFF3B6C46) else Color(0xFF9A4A36), fontWeight = FontWeight.Bold)
+                            Text(q.explanation, color = Muted, fontSize = 13.sp)
+                        }
+                        ActionButton("Antwort prüfen", enabled = selectedAnswer >= 0) {
+                            answerChecked = true
+                            if (selectedAnswer == q.answer && lesson.id !in completedLessons) {
+                                completedLessons = completedLessons + lesson.id
+                                xp += 35
+                                coins += 5
+                                prefs.edit().putStringSet("completed_lessons", completedLessons).apply()
+                                persistEconomy()
+                                notice = "+35 XP und +5 ROOK Coins erhalten."
+                            }
+                        }
+                        if (lesson.id in completedLessons) Text("Diese Lektion wurde bereits gewertet. Wiederholen ist weiterhin möglich.", color = Muted, fontSize = 11.sp)
+                        if (notice.isNotBlank()) Text(notice, color = Warm, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                "Mehr" -> {
+                    HeaderCard("ROOKX Bereiche", "Alle Werkzeuge und persönlichen Einstellungen.", "MENÜ")
+                    CardBlock {
+                        MoreRow("Coaches", "Trainer, Taktikcoach und täglicher Anfänger-Coach") { route = "Coaches" }
+                        MoreRow("Analyse", "PGN-Dateien und Stockfish-Engine") { route = "Analyse" }
+                        MoreRow("Turniere", "Turnierformate, Runden und lokale Vorbereitung") { route = "Turniere" }
+                        MoreRow("Shop", "Kosmetische Bretter und Profilgegenstände") { route = "Shop" }
+                        MoreRow("Einstellungen", "Brett, Koordinaten, Zughilfen und Sound") { route = "Einstellungen" }
+                    }
+                }
+                "Coaches" -> {
+                    HeaderCard("Coach Akademie", "Wähle aus fünf Schwerpunkten. Die Hinweise sind offline verfügbar.", "TRAINER")
+                    CardBlock {
+                        CoachType.entries.forEach { coach ->
+                            Surface(onClick = { selectedCoach = coach },
+                                color = if (selectedCoach == coach) Color(0xFFF0EAE0) else Paper,
+                                shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, Line)
+                            ) {
+                                Column(Modifier.fillMaxWidth().padding(13.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(coach.title, Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                                        if (selectedCoach == coach) Text("AKTIV", color = Warm, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                    Text(coach.description, color = Muted, fontSize = 12.sp)
+                                    Text("Fokus: " + coach.focus, color = Warm, fontSize = 12.sp)
+                                }
+                            }
+                        }
+                    }
+                    CardBlock {
+                        SectionEyebrow("DEIN COACH")
+                        Text(selectedCoach.title, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                        Text(coachAdvice.message, color = Muted)
+                        coachAdvice.questions.forEach { Text("• " + it, fontSize = 13.sp) }
+                        Text("Nächste Übung: " + coachAdvice.nextDrill, color = Warm, fontWeight = FontWeight.SemiBold)
+                    }
+                    CardBlock {
+                        SectionEyebrow("ANFÄNGER-COACH")
+                        Text("Hallo! Ich bin Rudi, dein Schachbegleiter.", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                        Text("Ich erkläre dir die Figuren, Zugregeln und einfache Pläne. Du kannst diese Einführung jederzeit erneut öffnen.", color = Muted)
+                        ActionButton("Grundlagen-Lektion öffnen") {
+                            selectedTrack = TrainingTrack.FOUNDATIONS
+                            selectedLessonId = "center-01"
+                            route = "Training"
                         }
                     }
                 }
-            }
-        }
-        Text("Demo-Stellung – die vollständige Zug- und Engine-Logik folgt in den nächsten Ausbaustufen.",
-            color = Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 8.dp))
-    }
-}
-
-@Composable
-private fun BlindfoldPanel() {
-    Column(Modifier.fillMaxWidth().background(Panel, MaterialTheme.shapes.large).padding(18.dp)) {
-        Text("BLINDSCHACH", color = Mint, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-        Spacer(Modifier.height(8.dp))
-        Text("Das Brett ist ausgeblendet.", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        Text("Trainiere deine Vorstellungskraft. Sprachausgabe und Notations-Eingabe werden ergänzt.",
-            color = Muted)
-    }
-}
-
-@Composable
-private fun CoachPanel(selected: CoachType, onSelect: (CoachType) -> Unit) {
-    val advice = remember(selected) { com.rook.chess.coaching.CoachEngine().prompt(selected, com.rook.chess.coaching.ThinkingPhase.BEFORE_MOVE) }
-    Column(Modifier.fillMaxWidth().background(Panel, MaterialTheme.shapes.large).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("DEINE COACHES", color = Mint, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-        Text("Wähle einen Trainer mit eigenem Schwerpunkt.", color = Muted, fontSize = 12.sp)
-        CoachType.entries.forEach { coach ->
-            Surface(onClick = { onSelect(coach) },
-                color = if (coach == selected) Color(0xFF293C36) else Color(0xFF202E38),
-                shape = MaterialTheme.shapes.medium) {
-                Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(coach.title, fontWeight = FontWeight.Bold)
-                        Text(coach.description, color = Muted, fontSize = 11.sp)
+                "Analyse" -> {
+                    HeaderCard("Partieanalyse", "Importiere eine PGN-Datei oder analysiere die aktuelle Brettstellung.", "ANALYSE")
+                    CardBlock {
+                        Text("Aktuelle Stellung", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                        Text(currentFen, color = Muted, fontSize = 11.sp)
+                        Text("Öffne „Spielen“, mache Züge und komme hierher zurück, um die Stellung mit Stockfish zu untersuchen.", color = Muted, fontSize = 13.sp)
+                        StockfishAnalysisPanel(fen = currentFen)
                     }
-                    if (coach == selected) Text("AKTIV", color = Mint, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-        }
-        Text("Schwerpunkt: ${selected.focus}", color = Mint, fontSize = 12.sp)
-        Text(advice.message, color = Muted, fontSize = 12.sp)
-        advice.questions.forEach { question -> Text("• " + question, fontSize = 11.sp) }
-        Text("Training: " + advice.nextDrill, color = Mint, fontSize = 11.sp)
-    }
-}
-
-@Composable
-private fun SettingsPanel() {
-    var coordinates by remember { mutableStateOf(true) }
-    var hints by remember { mutableStateOf(true) }
-    var sound by remember { mutableStateOf(true) }
-    Column(Modifier.fillMaxWidth().background(Panel, MaterialTheme.shapes.large).padding(16.dp)) {
-        Text("SPIELEINSTELLUNGEN", color = Mint, fontWeight = FontWeight.Bold)
-        SettingSwitch("Brettkoordinaten", coordinates) { coordinates = it }
-        SettingSwitch("Mögliche Züge anzeigen", hints) { hints = it }
-        SettingSwitch("Soundeffekte", sound) { sound = it }
-    }
-}
-
-@Composable
-private fun SettingSwitch(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f))
-        Switch(checked = checked, onCheckedChange = onChange)
-    }
-}
-
-@Composable
-private fun TrainingCenterPanel(
-    track: com.rook.chess.training.TrainingTrack,
-    lessonId: String,
-    completed: Set<String>,
-    xp: Int,
-    onTrack: (com.rook.chess.training.TrainingTrack) -> Unit,
-    onLesson: (String) -> Unit,
-    onComplete: () -> Unit
-) {
-    val lessons = com.rook.chess.training.TrainingCatalog.byTrack(track)
-    val lesson = com.rook.chess.training.TrainingCatalog.find(lessonId) ?: lessons.first()
-    Column(Modifier.fillMaxWidth().background(Panel, MaterialTheme.shapes.large).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("ROOK TRAINING CENTER", color = Mint, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-        Text("Dein Trainingsplan", fontSize = 21.sp, fontWeight = FontWeight.Bold)
-        Text("Lerne systematisch: Grundlagen, Taktik, Eröffnungen, Strategie und Endspiele.", color = Muted, fontSize = 12.sp)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("FORTSCHRITT: " + completed.size + "/" + com.rook.chess.training.TrainingCatalog.lessons.size, Modifier.weight(1f), color = Muted, fontSize = 11.sp)
-            Text(xp.toString() + " XP", color = Mint, fontWeight = FontWeight.Bold)
-        }
-        LinearProgressIndicator(
-            progress = { completed.size.toFloat() / com.rook.chess.training.TrainingCatalog.lessons.size.toFloat() },
-            modifier = Modifier.fillMaxWidth(), color = Mint
-        )
-        com.rook.chess.training.TrainingTrack.entries.forEach { item ->
-            FilterChip(selected = item == track, onClick = { onTrack(item) }, label = { Text(item.label) })
-        }
-        lessons.forEach { item ->
-            Surface(onClick = { onLesson(item.id) }, color = if (item.id == lessonId) Color(0xFF293C36) else Color(0xFF202E38),
-                shape = MaterialTheme.shapes.medium) {
-                Row(Modifier.fillMaxWidth().padding(11.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(item.title, fontWeight = FontWeight.SemiBold)
-                        Text(item.durationMinutes.toString() + " Minuten · Level " + item.level, color = Muted, fontSize = 11.sp)
+                    CardBlock {
+                        Text("PGN-Unterstützung", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                        Text("Der Spielbildschirm enthält Import und Export. Die Zugfolge wird beim Import auf legale Züge geprüft.", color = Muted)
+                        ActionButton("Zur Partie und PGN-Verwaltung") { route = "Spielen" }
                     }
-                    Text(if (item.id in completed) "✓ ERLEDIGT" else "ÖFFNEN", color = Mint, fontSize = 10.sp)
                 }
+                "Turniere" -> {
+                    HeaderCard("Turnierzentrum", "Turnierformat und Ablauf planen. Online-Austragung benötigt einen Server.", "TURNIERE")
+                    CardBlock {
+                        OutlinedTextField(value = tournamentName, onValueChange = { tournamentName = it }, label = { Text("Turniername") }, modifier = Modifier.fillMaxWidth())
+                        Text("Format", fontWeight = FontWeight.SemiBold)
+                        listOf("Schweizer System", "K.-o.-System", "Rundenturnier").forEach { format ->
+                            FilterChip(selected = tournamentFormat == format, onClick = { tournamentFormat = format }, label = { Text(format) })
+                        }
+                        Text("Runden: " + tournamentRounds, fontWeight = FontWeight.SemiBold)
+                        Slider(value = tournamentRounds.toFloat(), onValueChange = { tournamentRounds = it.toInt() }, valueRange = 3f..15f, steps = 11)
+                        ActionButton("Turnierplan lokal speichern") {
+                            localTournament = tournamentName + " · " + tournamentFormat + " · " + tournamentRounds + " Runden"
+                            prefs.edit().putString("local_tournament", localTournament).apply()
+                            notice = "Turnierplan auf diesem Gerät gespeichert."
+                        }
+                        if (localTournament.isNotBlank()) {
+                            Divider(color = Line)
+                            Text("Gespeicherter Plan", fontWeight = FontWeight.Bold)
+                            Text(localTournament, color = Muted)
+                        }
+                        Text("Noch nicht verbunden: offizielle ROOKX-Events, Online-Paarungen, Live-Tabelle, verifizierte Organisatoren und Titelträger. Dafür braucht ROOKX einen echten Turnier- und Kontoserver.", color = Muted, fontSize = 12.sp)
+                    }
+                }
+                "Shop" -> {
+                    HeaderCard("ROOKX Shop", "Nur kosmetische Gegenstände. Keine spielstärkenden Käufe.", "SHOP")
+                    CardBlock {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Dein Guthaben", Modifier.weight(1f), color = Muted)
+                            Text(coins.toString() + " ROOK Coins", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                        }
+                        val items = listOf(
+                            Triple("board_classic", "Klassisches Turnierbrett", 0),
+                            Triple("board_walnut", "Walnussbrett", 25),
+                            Triple("board_slate", "Schieferbrett", 35),
+                            Triple("board_olive", "Olivenholzbrett", 45),
+                            Triple("frame_gold", "Goldener Profilrahmen", 30),
+                            Triple("frame_royal", "Königlicher Profilrahmen", 60)
+                        )
+                        items.forEach { item ->
+                            Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(item.second, fontWeight = FontWeight.SemiBold)
+                                    Text(if (item.third == 0) "Kostenlos" else item.third.toString() + " Coins", color = Muted, fontSize = 12.sp)
+                                }
+                                val owned = item.first in ownedItems
+                                Button(
+                                    enabled = owned || coins >= item.third,
+                                    onClick = {
+                                        if (owned) {
+                                            if (item.first.startsWith("board_")) {
+                                                boardTheme = item.first.removePrefix("board_")
+                                                prefs.edit().putString("board_theme", boardTheme).apply()
+                                                notice = "Brettdesign ausgerüstet."
+                                            } else notice = "Profilgegenstand ist in deinem Inventar."
+                                        } else {
+                                            coins -= item.third
+                                            ownedItems = ownedItems + item.first
+                                            prefs.edit().putStringSet("owned_items", ownedItems).apply()
+                                            persistEconomy()
+                                            notice = "Gegenstand gekauft. Du kannst ihn jetzt ausrüsten."
+                                        }
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Color.White)
+                                ) {
+                                    Text(if (owned && item.first.startsWith("board_") && boardTheme == item.first.removePrefix("board_")) "Aktiv" else if (owned) "Auswählen" else "Kaufen")
+                                }
+                            }
+                            Divider(color = Line)
+                        }
+                        if (notice.isNotBlank()) Text(notice, color = Warm, fontWeight = FontWeight.SemiBold)
+                        Text("ROOK Coins sind virtuelle Spielpunkte ohne Geldwert. Sie können weder ausgezahlt noch gegen Gutscheine oder Guthaben eingetauscht werden.", color = Muted, fontSize = 11.sp)
+                    }
+                }
+                "Profil" -> {
+                    HeaderCard("Dein Spielerprofil", "Dein lokaler Fortschritt und deine Sammlungsgegenstände.", "PROFIL")
+                    CardBlock {
+                        OutlinedTextField(value = profileNameDraft, onValueChange = { profileNameDraft = it.take(24) }, label = { Text("Anzeigename") }, modifier = Modifier.fillMaxWidth())
+                        ActionButton("Profil speichern") {
+                            username = profileNameDraft.ifBlank { "Schachfreund" }
+                            prefs.edit().putString("username", username).apply()
+                            notice = "Anzeigename gespeichert."
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Metric("LEVEL", level.toString(), Modifier.weight(1f))
+                            Metric("XP", xp.toString(), Modifier.weight(1f))
+                            Metric("COINS", coins.toString(), Modifier.weight(1f))
+                        }
+                        Text(completedLessons.size.toString() + "/" + TrainingCatalog.lessons.size + " Trainingslektionen abgeschlossen", color = Muted)
+                        Text(ownedItems.size.toString() + " kosmetische Gegenstände im Inventar", color = Muted)
+                        if (notice.isNotBlank()) Text(notice, color = Warm)
+                        Text("Das Profil wird momentan lokal auf diesem Gerät gespeichert. E-Mail-Verifizierung, Passwort-Zurücksetzen, Cloud-Synchronisierung, offizielle Titel und öffentliche Ranglisten werden erst mit dem Kontoserver aktiv.", color = Muted, fontSize = 12.sp)
+                    }
+                }
+                "Einstellungen" -> {
+                    HeaderCard("Einstellungen", "Passe dein Schachbrett und die Rückmeldungen an.", "OPTIONEN")
+                    CardBlock {
+                        SettingToggle("Brettkoordinaten", "Datei- und Rangangaben am Brett zeigen", coordinates) {
+                            coordinates = it; prefs.edit().putBoolean("coordinates", it).apply()
+                        }
+                        SettingToggle("Mögliche Züge markieren", "Legale Zielfelder hervorheben", legalHints) {
+                            legalHints = it; prefs.edit().putBoolean("legal_hints", it).apply()
+                        }
+                        SettingToggle("Zug-Sound", "Kurzer Ton nach einem gültigen Zug", moveSound) {
+                            moveSound = it; prefs.edit().putBoolean("move_sound", it).apply()
+                        }
+                        Text("Brettdesign: " + boardTheme, color = Muted)
+                        ActionButton("Zum Shop für weitere Bretter") { route = "Shop" }
+                    }
+                    CardBlock {
+                        Text("Datenschutz und Konten", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                        Text("Dieses Build speichert Profilname, Fortschritt, Guthaben und Einstellungen lokal. Es sendet diese Daten nicht an einen ROOKX-Server. Eine spätere Online-Version benötigt eine vollständige Datenschutzerklärung, Kontolöschung und Moderationsregeln.", color = Muted, fontSize = 12.sp)
+                    }
+                }
+                else -> route = "Start"
             }
+            Spacer(Modifier.height(6.dp))
+            Text("ROOKX · 0.3.0 · KLASSISCHES SCHACH", color = Muted, fontSize = 10.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
         }
-        Divider(color = Color(0xFF34434B))
-        Text(lesson.title, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-        Text(lesson.objective, color = Mint, fontSize = 13.sp)
-        Text(lesson.explanation, color = Muted, fontSize = 12.sp)
-        Text("AUFGABE", color = Mint, fontWeight = FontWeight.Bold, fontSize = 10.sp)
-        Text(lesson.challenge, fontSize = 13.sp)
-        Text("COACH-TIPP: " + lesson.coachTip, color = Muted, fontSize = 12.sp)
-        Button(onClick = onComplete, enabled = lesson.id !in completed, modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Ink)) {
-            Text(if (lesson.id in completed) "LEKTION ABGESCHLOSSEN" else "LEKTION ABSCHLIESSEN · +37 XP")
-        }
-        Text("Hinweis: Der Abschluss ist aktuell ein Fortschritts-Demo. Interaktive Aufgaben mit echter Schachstellung folgen.",
-            color = Muted, fontSize = 10.sp)
     }
 }
 
 @Composable
-private fun CoachAcademyPanel() {
-    val engine = remember { com.rook.chess.coaching.CoachEngine() }
-    Column(Modifier.fillMaxWidth().background(Panel, MaterialTheme.shapes.large).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("COACH AKADEMIE", color = Mint, fontWeight = FontWeight.Bold)
-        CoachType.entries.forEach { coach ->
-            val advice = engine.prompt(coach, com.rook.chess.coaching.ThinkingPhase.BEFORE_MOVE)
-            Text(coach.title, fontWeight = FontWeight.Bold)
-            Text(advice.message, color = Muted, fontSize = 12.sp)
-            Text(advice.questions.first(), fontSize = 12.sp)
-            Text("Training: " + advice.nextDrill, color = Mint, fontSize = 11.sp)
+private fun TopBrand(route: String, onSettings: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("ROOKX", fontSize = 28.sp, fontWeight = FontWeight.Black, letterSpacing = 3.sp, color = Ink)
+            Text(route.uppercase(), fontSize = 9.sp, color = Muted, letterSpacing = 2.sp)
         }
+        TextButton(onClick = onSettings) { Text("EINSTELLUNGEN", color = Ink, fontSize = 10.sp) }
+    }
+}
+
+@Composable
+private fun HeaderCard(title: String, subtitle: String, eyebrow: String, content: @Composable ColumnScope.() -> Unit = {}) {
+    Card(colors = CardDefaults.cardColors(containerColor = Paper), shape = RoundedCornerShape(18.dp), elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)) {
+        Column(Modifier.fillMaxWidth().padding(17.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            SectionEyebrow(eyebrow)
+            Text(title, fontSize = 23.sp, fontWeight = FontWeight.Bold, color = Ink)
+            Text(subtitle, fontSize = 13.sp, color = Muted)
+            content()
+        }
+    }
+}
+
+@Composable
+private fun CardBlock(content: @Composable ColumnScope.() -> Unit) {
+    Card(colors = CardDefaults.cardColors(containerColor = Paper), shape = RoundedCornerShape(18.dp), elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
+    }
+}
+
+@Composable
+private fun SectionEyebrow(text: String) {
+    Text(text, color = Warm, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
+}
+
+@Composable
+private fun Metric(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(modifier.background(Page, RoundedCornerShape(12.dp)).padding(11.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text(label, color = Muted, fontSize = 9.sp, letterSpacing = 1.sp)
+        Text(value, color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun ActionButton(label: String, enabled: Boolean = true, onClick: () -> Unit) {
+    Button(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth(),
+        colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Color.White, disabledContainerColor = Line, disabledContentColor = Muted),
+        shape = RoundedCornerShape(12.dp)) { Text(label, fontWeight = FontWeight.SemiBold) }
+}
+
+@Composable
+private fun MoreRow(title: String, subtitle: String, onClick: () -> Unit) {
+    Column {
+        Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, fontWeight = FontWeight.Bold, color = Ink)
+                Text(subtitle, color = Muted, fontSize = 12.sp)
+            }
+            Text("›", fontSize = 25.sp, color = Warm)
+        }
+        Divider(color = Line)
+    }
+}
+
+@Composable
+private fun SettingToggle(title: String, subtitle: String, value: Boolean, onChange: (Boolean) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(title, fontWeight = FontWeight.SemiBold)
+            Text(subtitle, color = Muted, fontSize = 11.sp)
+        }
+        Switch(checked = value, onCheckedChange = onChange)
+    }
+}
+
+@Composable
+private fun StockfishAnalysisPanel(fen: String) {
+    var running by remember { mutableStateOf(false) }
+    var evaluation by remember { mutableStateOf("Noch keine Analyse") }
+    var line by remember { mutableStateOf("") }
+    var engineInfo by remember { mutableStateOf("Stockfish wird beim APK-Build eingebunden.") }
+    val context = LocalContext.current
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(engineInfo, color = Muted, fontSize = 11.sp)
+        ActionButton(if (running) "Analyse läuft …" else "Stockfish · Tiefe 12", enabled = !running) {
+            running = true; evaluation = "Engine startet …"; line = ""
+            StockfishRunner.analyze(context, fen, 12, onInfo = { info ->
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    evaluation = info.scoreText
+                    line = "Tiefe " + info.depth + " · " + info.pv
+                    engineInfo = "Stockfish " + info.depth + " sucht die beste Fortsetzung."
+                }
+            }, onFinished = { bestMove, error ->
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    running = false
+                    if (error != null) {
+                        evaluation = "Engine nicht verfügbar"
+                        engineInfo = error
+                    } else {
+                        engineInfo = "Analyse abgeschlossen."
+                        if (bestMove != null) line += "\nBester Zug (UCI): " + bestMove
+                    }
+                }
+            })
+        }
+        Text(evaluation, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Ink)
+        Text(line, color = Muted, fontSize = 12.sp)
     }
 }
