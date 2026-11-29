@@ -15,10 +15,10 @@ import com.github.bhlangonijr.chesslib.Board
 import com.github.bhlangonijr.chesslib.Square
 import com.github.bhlangonijr.chesslib.move.Move
 
-private val BoardLight = Color(0xFFE9E2D0)
-private val BoardDark = Color(0xFF668477)
-private val BoardPanel = Color(0xFF192630)
-private val BoardMint = Color(0xFFB8F28B)
+private val BoardLight = Color(0xFFF0EDE5)
+private val BoardDark = Color(0xFF9A8874)
+private val BoardPanel = Color(0xFFFFFFFF)
+private val BoardMint = Color(0xFFB7A58B)
 
 /** Interactive local chess board backed by chesslib's legal move generator. */
 @Composable
