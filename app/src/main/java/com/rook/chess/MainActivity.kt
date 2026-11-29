@@ -78,6 +78,29 @@ private fun engineStrengthLabel(level: Int): String = when {
 
 private data class QuizQuestion(val prompt: String, val options: List<String>, val answer: Int, val explanation: String)
 
+private data class AchievementProgress(
+    val lessons: Int,
+    val games: Int,
+    val engineWins: Int
+)
+
+private data class AchievementDefinition(
+    val id: String,
+    val title: String,
+    val description: String,
+    val rewardCoins: Int,
+    val requirement: (AchievementProgress) -> Boolean
+)
+
+private val achievementCatalog = listOf(
+    AchievementDefinition("lesson_first", "Erster Lernschritt", "Schließe deine erste Trainingslektion ab.", 10) { it.lessons >= 1 },
+    AchievementDefinition("lesson_five", "Fleißiger Schüler", "Schließe fünf Trainingslektionen ab.", 20) { it.lessons >= 5 },
+    AchievementDefinition("lesson_all", "Trainingsmeister", "Schließe alle acht Startlektionen ab.", 50) { it.lessons >= 8 },
+    AchievementDefinition("game_first", "Erste Partie", "Beende deine erste Schachpartie.", 5) { it.games >= 1 },
+    AchievementDefinition("game_ten", "Zehn Partien", "Beende zehn Schachpartien.", 25) { it.games >= 10 },
+    AchievementDefinition("engine_five", "Engine-Bezwinger", "Gewinne fünf Partien gegen Stockfish.", 30) { it.engineWins >= 5 }
+)
+
 private fun questionFor(id: String): QuizQuestion = when (id) {
     "center-01" -> QuizQuestion("Welche vier Felder bilden das klassische Zentrum?",
         listOf("e4, d4, e5 und d5", "a1, h1, a8 und h8", "b1, g1, b8 und g8"), 0,
@@ -151,6 +174,9 @@ private fun RookXApp() {
     var engineLosses by remember { mutableIntStateOf(prefs.getInt("engine_losses", 0)) }
     var engineDraws by remember { mutableIntStateOf(prefs.getInt("engine_draws", 0)) }
     var recentGames by remember { mutableStateOf(prefs.getString("recent_games", "") ?: "") }
+    var unlockedAchievements by remember {
+        mutableStateOf(prefs.getStringSet("unlocked_achievements", emptySet())?.toSet() ?: emptySet())
+    }
     var notice by remember { mutableStateOf("") }
 
     val today = LocalDate.now().toString()
@@ -175,6 +201,20 @@ private fun RookXApp() {
         prefs.edit().putString("local_tournament_state", TournamentEngine.serialize(state)).apply()
     }
 
+    fun grantNewAchievements(): List<AchievementDefinition> {
+        val progress = AchievementProgress(completedLessons.size, gamesPlayed, engineWins)
+        val newlyUnlocked = achievementCatalog.filter {
+            it.id !in unlockedAchievements && it.requirement(progress)
+        }
+        if (newlyUnlocked.isNotEmpty()) {
+            unlockedAchievements = unlockedAchievements + newlyUnlocked.map { it.id }
+            coins += newlyUnlocked.sumOf { it.rewardCoins }
+            prefs.edit().putStringSet("unlocked_achievements", unlockedAchievements).apply()
+            persistEconomy()
+        }
+        return newlyUnlocked
+    }
+
     Scaffold(
         containerColor = Page,
         bottomBar = {
@@ -183,7 +223,7 @@ private fun RookXApp() {
                 val icons = listOf("⌂", "♟", "▤", "•••", "◉")
                 tabs.forEachIndexed { index, tab ->
                     val selected = when (tab) {
-                        "Mehr" -> route in listOf("Mehr", "Coaches", "Analyse", "Turniere", "Shop", "Einstellungen")
+                        "Mehr" -> route in listOf("Mehr", "Coaches", "Analyse", "Turniere", "Shop", "Erfolge", "Einstellungen")
                         else -> route == tab
                     }
                     NavigationBarItem(
@@ -384,6 +424,10 @@ private fun RookXApp() {
                                 .putInt("engine_draws", engineDraws)
                                 .putString("recent_games", recentGames)
                                 .apply()
+                            val newAchievements = grantNewAchievements()
+                            if (newAchievements.isNotEmpty()) {
+                                notice = "Erfolg freigeschaltet: " + newAchievements.joinToString(", ") { it.title }
+                            }
                             persistEconomy()
                         }
                     )
@@ -459,7 +503,12 @@ private fun RookXApp() {
                                 coins += 5
                                 prefs.edit().putStringSet("completed_lessons", completedLessons).apply()
                                 persistEconomy()
-                                notice = "+35 XP und +5 ROOK Coins erhalten."
+                                val newAchievements = grantNewAchievements()
+                                notice = if (newAchievements.isEmpty()) {
+                                    "+35 XP und +5 ROOK Coins erhalten."
+                                } else {
+                                    "+35 XP, +5 ROOK Coins und Erfolg: " + newAchievements.joinToString(", ") { it.title }
+                                }
                             }
                         }
                         if (lesson.id in completedLessons) Text("Diese Lektion wurde bereits gewertet. Wiederholen ist weiterhin möglich.", color = Muted, fontSize = 11.sp)
@@ -473,6 +522,7 @@ private fun RookXApp() {
                         MoreRow("Analyse", "PGN-Dateien und Stockfish-Engine") { route = "Analyse" }
                         MoreRow("Turniere", "Turnierformate, Runden und lokale Vorbereitung") { route = "Turniere" }
                         MoreRow("Shop", "Kosmetische Bretter und Profilgegenstände") { route = "Shop" }
+                        MoreRow("Erfolge", "Einmalige Ziele und ROOK Coin Belohnungen") { route = "Erfolge" }
                         MoreRow("Einstellungen", "Brett, Koordinaten, Zughilfen und Sound") { route = "Einstellungen" }
                     }
                 }
@@ -762,6 +812,8 @@ private fun RookXApp() {
                         Text(ownedItems.size.toString() + " kosmetische Gegenstände im Inventar", color = Muted)
                         Divider(color = Line)
                         Text("Partiestatistik", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        Text("Erfolge: " + unlockedAchievements.size + " / " + achievementCatalog.size, color = Warm, fontWeight = FontWeight.SemiBold)
+                        ActionButton("Erfolge ansehen") { route = "Erfolge" }
                         Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                             Metric("PARTIEN", gamesPlayed.toString(), Modifier.weight(1f))
                             Metric("WEISS", whiteWins.toString(), Modifier.weight(1f))
@@ -773,6 +825,33 @@ private fun RookXApp() {
                         Text(if (recentGames.isBlank()) "Noch keine abgeschlossenen Partien gespeichert." else recentGames, color = Muted, fontSize = 11.sp)
                         if (notice.isNotBlank()) Text(notice, color = Warm)
                         Text("Das Profil wird momentan lokal auf diesem Gerät gespeichert. E-Mail-Verifizierung, Passwort-Zurücksetzen, Cloud-Synchronisierung, offizielle Titel und öffentliche Ranglisten werden erst mit dem Kontoserver aktiv.", color = Muted, fontSize = 12.sp)
+                    }
+                }
+                "Erfolge" -> {
+                    HeaderCard("Deine Erfolge", "Einmalige Ziele für Training und Partien. Jede Belohnung wird nur einmal gutgeschrieben.", "ERFOLGE")
+                    CardBlock {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Freigeschaltet", Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                            Text(unlockedAchievements.size.toString() + " / " + achievementCatalog.size, color = Warm, fontWeight = FontWeight.Bold)
+                        }
+                        LinearProgressIndicator(
+                            progress = { unlockedAchievements.size.toFloat() / achievementCatalog.size.toFloat() },
+                            modifier = Modifier.fillMaxWidth(),
+                            color = Warm
+                        )
+                        achievementCatalog.forEach { achievement ->
+                            Row(
+                                Modifier.fillMaxWidth().background(if (achievement.id in unlockedAchievements) Color(0xFFF0EAE0) else Page, RoundedCornerShape(11.dp)).padding(11.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text(achievement.title, fontWeight = FontWeight.Bold)
+                                    Text(achievement.description, color = Muted, fontSize = 11.sp)
+                                    Text("Belohnung: " + achievement.rewardCoins + " ROOK Coins", color = Warm, fontSize = 10.sp)
+                                }
+                                Text(if (achievement.id in unlockedAchievements) "ERHALTEN" else "OFFEN", color = if (achievement.id in unlockedAchievements) Warm else Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
                     }
                 }
                 "Einstellungen" -> {
