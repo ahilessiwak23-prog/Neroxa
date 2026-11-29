@@ -1,44 +1,52 @@
-# ROOK Chess
+# ROOKX
 
-ROOK is a native Android chess-training app built with Kotlin and Jetpack Compose.
+ROOKX is a native Android chess application built with Kotlin, Jetpack Compose and chesslib. The visual identity is intentionally traditional: a light paper-like interface, monochrome rook mark and warm wooden board colors.
 
-## Implemented foundation
+## Working in the current Android build
 
-- Native Android app shell and chess-focused dark interface.
-- Interactive local two-player board powered by **chesslib 1.3.7 (Apache-2.0, JitPack)** (Apache-2.0).
-- Legal move generation, move execution, side-to-move display, check/checkmate/stalemate/draw status.
-- Chess rules delegated to the library, including castling, en passant and promotion move generation.
-- Selectable play-mode UI: Classical, Blitz, Rapid, Chess960 and Training (mode-specific rules/clocks are not yet wired).
-- Blindfold-mode preview.
-- Five selectable coach profiles and offline coaching prompts.
-- Training center with five tracks and eight authored lessons.
-- Lesson objectives, explanations, challenges and coach tips.
-- In-memory lesson XP/progress demo.
-- Spaced-repetition scheduling model, weekly training-plan model, time-control presets and move-review data model.
-- GitHub Actions workflow for a debug APK.
+- Legal standard chess for local two-player games on one device.
+- Chess rules, legal move generation, check, checkmate, stalemate, draws, castling, en passant and promotion selection powered by chesslib.
+- Adjustable clocks with bullet, blitz, rapid and classical presets, including 1+0, 1+1, 2+1, 3+0, 3+2, 5+0, 5+3, 10+0, 10+5, 15+10, 30+0, 60+0 and 90+30, plus custom controls.
+- Local Stockfish 19 ARM64 engine opponent and position/game analysis. GitHub Actions compiles the engine from the official Stockfish source for the APK.
+- Adjustable Stockfish skill setting (not represented as a claimed Elo rating).
+- PGN import, export, replay into a legal board position and full-game analysis.
+- Board rotation, blindfold SAN input, legal-move hints, board themes, coordinates, move feedback and undo/restart controls.
+- Five offline coach profiles, authored beginner-friendly lessons, quiz questions and local lesson progress.
+- Local Swiss, round-robin and knockout tournament management with pairings, results and standings.
+- Local profile, statistics, achievements, XP, daily rewards, ROOK Coins and a cosmetic-only inventory/shop.
+- First-run tutorial and persistent local preferences/progress.
 
-## Build
+## Build and tests
 
-Requires JDK 17 and Gradle 8.9:
+The repository's GitHub Actions workflow builds Stockfish 19 for Android ARM64, runs JVM unit tests and assembles a debug APK.
+
+Local build prerequisites: JDK 17, Android SDK/NDK r27c and Gradle 8.9.
 
 ```bash
-gradle :app:assembleDebug
+gradle :app:testDebugUnitTest :app:assembleDebug
 ```
 
 APK output: `app/build/outputs/apk/debug/app-debug.apk`.
 
-## Important limitations
+## Features that are not live yet
 
-This is an actively developed app, **not yet a finished Chess.com replacement**. The board supports legal local two-player moves, but there is no Stockfish engine or computer opponent yet. The visible training lessons are not yet interactive position puzzles. Lesson progress is currently in memory and resets when the app process ends. There is no full move-history/replay UI, PGN import/export UI, opening explorer, persistent Room database, online multiplayer, account system or cloud sync. Chess960 mode is only a selector and does not yet activate Chess960 rules. The blindfold screen is a preview, not a complete audio/notation game mode.
+The following Masterplan items need a real ROOKX backend and must not be presented as working online features:
 
-The app must not be described as fully tested or release-ready until the Android build and automated tests have passed.
+- E-mail registration and verification, login, password reset and cloud profiles.
+- Live matchmaking and games against other people on separate devices.
+- Server-authoritative Elo/rating pools, leaderboards, player statistics and title verification.
+- Official and community online tournaments, live pairings and server-validated prizes.
+- Online chat, reports, blocking, moderation and anti-spam enforcement.
+- Cloud-synced inventory, XP and ROOK Coins. Local rewards are device-local and can be modified on that device; they are not secure competitive currency.
+- Account deletion workflows, production privacy policy, operator contact details and release compliance.
 
-## Development roadmap
+A production online release requires a deployed backend, configured secrets, database rules, authentication policies, moderation operations, privacy/legal review and integration tests. No fake login, online opponent or official-title verification is substituted for those dependencies.
 
-1. Complete board interaction: move history, undo, promotion selection, board orientation and accessible input.
-2. Integrate and validate an on-device Stockfish UCI engine.
-3. Turn training lessons into interactive board exercises with validated answers.
-4. Persist games, progress, settings and spaced-repetition cards locally.
-5. Add PGN import/export, game replay, opening explorer and game analysis.
-6. Add secure accounts, online matchmaking, ratings and tournaments.
-7. Polish accessibility, animations, themes, performance and release signing.
+## Licensing
+
+- chesslib is used under Apache License 2.0.
+- Stockfish is GPLv3. The build downloads the official Stockfish source and builds it for ARM64. Distributions must provide the corresponding source and preserve all required GPL notices and license terms. See `app/src/main/assets/stockfish/Copying.txt`.
+
+## Project direction
+
+ROOKX is chess-only. The target product includes local play, engine analysis, lessons and coaches, player accounts, live online chess, rated time controls, tournaments, moderation, cosmetics and progress systems. Online functions are a separate backend milestone rather than local UI mockups.
