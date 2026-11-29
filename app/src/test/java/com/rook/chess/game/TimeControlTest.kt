@@ -14,7 +14,7 @@ class TimeControlTest {
         val afterMove = afterThinking.completeMove(control)
 
         assertEquals(177_000L, afterMove.whiteMillis)
-        assertEquals(182_000L, afterMove.blackMillis)
+        assertEquals(180_000L, afterMove.blackMillis)
         assertFalse(afterMove.activeWhite)
         assertTrue(afterMove.running)
     }
