@@ -49,6 +49,7 @@ fun ChessGamePanel(
     showLegalHints: Boolean,
     blindfold: Boolean,
     playAgainstEngine: Boolean,
+    engineSkill: Int,
     moveSound: Boolean,
     onPositionChanged: (String) -> Unit
 ) {
@@ -100,7 +101,7 @@ fun ChessGamePanel(
         if (!playAgainstEngine || engineThinking || gameOver || !board.getSideToMove().toString().contains("BLACK", true)) return
         engineThinking = true
         statusMessage = "Stockfish berechnet einen Zug …"
-        StockfishRunner.bestMove(context, board.getFen()) { uci, error ->
+        StockfishRunner.bestMove(context, board.getFen(), engineSkill) { uci, error ->
             Handler(Looper.getMainLooper()).post {
                 engineThinking = false
                 if (error != null) {
