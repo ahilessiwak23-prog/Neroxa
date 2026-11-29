@@ -1,0 +1,8 @@
+ROOKX bundles an unmodified Stockfish 19 executable for Android ARM64.
+Project: https://github.com/official-stockfish/Stockfish
+Exact source tag: sf_19
+License: GNU General Public License version 3 (GPL-3.0-or-later)
+Corresponding source: https://github.com/official-stockfish/Stockfish/tree/sf_19
+The app invokes the engine as a separate UCI process. The Stockfish program remains under its own GPL license.
+The ROOKX Android build workflow compiles this exact tag with the Android NDK using:
+make -j2 build ARCH=armv8 COMP=ndk
