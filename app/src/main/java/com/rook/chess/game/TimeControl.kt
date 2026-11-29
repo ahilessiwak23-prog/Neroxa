@@ -13,12 +13,24 @@ data class TimeControl(
 
     companion object {
         val BULLET = TimeControl("Bullet 1+0", 60)
+        val BULLET_1_1 = TimeControl("Bullet 1+1", 60, 1)
+        val BULLET_2_1 = TimeControl("Bullet 2+1", 120, 1)
+        val BLITZ_3_0 = TimeControl("Blitz 3+0", 180)
         val BLITZ_3_2 = TimeControl("Blitz 3+2", 180, 2)
         val BLITZ_5_0 = TimeControl("Blitz 5+0", 300)
+        val BLITZ_5_3 = TimeControl("Blitz 5+3", 300, 3)
         val RAPID_10_0 = TimeControl("Rapid 10+0", 600)
+        val RAPID_10_5 = TimeControl("Rapid 10+5", 600, 5)
         val RAPID_15_10 = TimeControl("Rapid 15+10", 900, 10)
         val CLASSICAL_30_0 = TimeControl("Klassisch 30+0", 1800)
-        val presets = listOf(BULLET, BLITZ_3_2, BLITZ_5_0, RAPID_10_0, RAPID_15_10, CLASSICAL_30_0)
+        val CLASSICAL_60_0 = TimeControl("Klassisch 60+0", 3600)
+        val CLASSICAL_90_30 = TimeControl("Klassisch 90+30", 5400, 30)
+        val presets = listOf(
+            BULLET, BULLET_1_1, BULLET_2_1,
+            BLITZ_3_0, BLITZ_3_2, BLITZ_5_0, BLITZ_5_3,
+            RAPID_10_0, RAPID_10_5, RAPID_15_10,
+            CLASSICAL_30_0, CLASSICAL_60_0, CLASSICAL_90_30
+        )
     }
 }
 
