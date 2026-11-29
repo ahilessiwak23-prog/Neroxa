@@ -24,9 +24,9 @@ jobs:
       - name: Install Android NDK r27c
         run: sdkmanager "ndk;27.2.12479018"
       - name: Build Stockfish 19 for Android ARM64
-        env:
-          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/27.2.12479018
         run: |
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
+          export PATH="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin:$PATH"
           echo "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin" >> "$GITHUB_PATH"
           git clone --depth 1 --branch sf_19 https://github.com/official-stockfish/Stockfish.git stockfish-src
           cd stockfish-src/src
