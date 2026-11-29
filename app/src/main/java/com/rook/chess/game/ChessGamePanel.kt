@@ -52,6 +52,7 @@ fun ChessGamePanel(
     engineSkill: Int,
     moveSound: Boolean,
     onPositionChanged: (String) -> Unit,
+    onPgnChanged: (String) -> Unit,
     onGameFinished: (String, String) -> Unit
 ) {
     val context = LocalContext.current
@@ -92,6 +93,7 @@ fun ChessGamePanel(
         revision++
         selectedFrom = null
         onPositionChanged(board.getFen())
+        onPgnChanged(buildPgn(moveList, board))
     }
 
     fun beep(ok: Boolean) {
