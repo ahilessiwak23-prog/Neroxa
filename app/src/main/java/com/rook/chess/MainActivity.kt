@@ -19,6 +19,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.rook.chess.analysis.MoveQuality
+import com.rook.chess.analysis.MoveReview
 import com.rook.chess.coaching.CoachEngine
 import com.rook.chess.coaching.ThinkingPhase
 import com.rook.chess.game.ChessGamePanel
@@ -131,6 +133,7 @@ private fun RookXApp() {
     var selectedAnswer by remember { mutableIntStateOf(-1) }
     var answerChecked by remember { mutableStateOf(false) }
     var currentFen by remember { mutableStateOf("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1") }
+    var currentGamePgn by remember { mutableStateOf(prefs.getString("current_game_pgn", "") ?: "") }
     var profileNameDraft by remember { mutableStateOf(username) }
     var tournamentName by remember { mutableStateOf("ROOKX Club Arena") }
     var tournamentFormat by remember { mutableStateOf("Schweizer System") }
@@ -338,8 +341,11 @@ private fun RookXApp() {
                     ChessGamePanel(
                         timeControl = selectedTimeControl, boardTheme = boardTheme,
                         showCoordinates = coordinates, showLegalHints = legalHints,
-                        blindfold = blindfold, playAgainstEngine = versusEngine, engineSkill = engineSkill, moveSound = moveSound,
+                        blindfold = blindfold, playAgainstEngine = versusEngine, engineSkill = engineSkill,
+                        initialPgn = currentGamePgn,
+                        moveSound = moveSound,
                         onPositionChanged = { currentFen = it },
+                        onPgnChanged = { currentGamePgn = it; prefs.edit().putString("current_game_pgn", it).apply() },
                         onGameFinished = { result, notation ->
                             gamesPlayed += 1
                             when (result) {
@@ -513,7 +519,7 @@ private fun RookXApp() {
                         Text("Aktuelle Stellung", fontWeight = FontWeight.Bold, fontSize = 18.sp)
                         Text(currentFen, color = Muted, fontSize = 11.sp)
                         Text("Öffne „Spielen“, mache Züge und komme hierher zurück, um die Stellung mit Stockfish zu untersuchen.", color = Muted, fontSize = 13.sp)
-                        StockfishAnalysisPanel(fen = currentFen)
+                        StockfishAnalysisPanel(fen = currentFen, pgn = currentGamePgn)
                     }
                     CardBlock {
                         Text("PGN-Unterstützung", fontWeight = FontWeight.Bold, fontSize = 18.sp)
@@ -873,37 +879,157 @@ private fun SettingToggle(title: String, subtitle: String, value: Boolean, onCha
     }
 }
 
+private fun hasPgnMoves(pgn: String): Boolean {
+    val body = pgn.substringAfter("\n\n", "")
+    val resultTokens = setOf("1-0", "0-1", "1/2-1/2", "*")
+    return body.split(Regex("""\s+""")).any { token ->
+        token.isNotBlank() &&
+            token !in resultTokens &&
+            !token.matches(Regex("""\d+\.(\.\.)?"""))
+    }
+}
+
+private fun moveQualityLabel(quality: MoveQuality): String = when (quality) {
+    MoveQuality.BRILLIANT -> "Brillant"
+    MoveQuality.BEST -> "Bester Zug"
+    MoveQuality.EXCELLENT -> "Ausgezeichnet"
+    MoveQuality.GOOD -> "Gut"
+    MoveQuality.INACCURACY -> "Ungenauigkeit"
+    MoveQuality.MISTAKE -> "Fehler"
+    MoveQuality.BLUNDER -> "Patzer"
+    MoveQuality.UNCLASSIFIED -> "Nicht klassifiziert"
+}
+
 @Composable
-private fun StockfishAnalysisPanel(fen: String) {
-    var running by remember { mutableStateOf(false) }
-    var evaluation by remember { mutableStateOf("Noch keine Analyse") }
-    var line by remember { mutableStateOf("") }
-    var engineInfo by remember { mutableStateOf("Stockfish wird beim APK-Build eingebunden.") }
+private fun StockfishAnalysisPanel(fen: String, pgn: String) {
     val context = LocalContext.current
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(engineInfo, color = Muted, fontSize = 11.sp)
-        ActionButton(if (running) "Analyse läuft …" else "Stockfish · Tiefe 12", enabled = !running) {
-            running = true; evaluation = "Engine startet …"; line = ""
-            StockfishRunner.analyze(context, fen, 12, onInfo = { info ->
-                android.os.Handler(android.os.Looper.getMainLooper()).post {
-                    evaluation = info.scoreText
-                    line = "Tiefe " + info.depth + " · " + info.pv
-                    engineInfo = "Stockfish " + info.depth + " sucht die beste Fortsetzung."
+    var positionRunning by remember(fen) { mutableStateOf(false) }
+    var evaluation by remember(fen) { mutableStateOf("Noch keine Analyse") }
+    var line by remember(fen) { mutableStateOf("") }
+    var engineInfo by remember { mutableStateOf("Stockfish 19 wird direkt auf dem Gerät ausgeführt.") }
+    var gameRunning by remember(pgn) { mutableStateOf(false) }
+    var gameProgress by remember(pgn) { mutableIntStateOf(0) }
+    var gameTotal by remember(pgn) { mutableIntStateOf(0) }
+    var gameError by remember(pgn) { mutableStateOf("") }
+    var reviews by remember(pgn) { mutableStateOf(emptyList<MoveReview>()) }
+    val hasMoves = remember(pgn) { hasPgnMoves(pgn) }
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        CardBlock {
+            SectionEyebrow("STELLUNGSANALYSE")
+            Text(engineInfo, color = Muted, fontSize = 11.sp)
+            ActionButton(if (positionRunning) "Analyse läuft …" else "Aktuelle Stellung analysieren · Tiefe 12", enabled = !positionRunning) {
+                positionRunning = true
+                evaluation = "Engine startet …"
+                line = ""
+                StockfishRunner.analyze(context, fen, 12, onInfo = { info ->
+                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        evaluation = info.scoreText
+                        line = "Tiefe " + info.depth + " · " + info.pv
+                        engineInfo = "Stockfish sucht die beste Fortsetzung."
+                    }
+                }, onFinished = { bestMove, error ->
+                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        positionRunning = false
+                        if (error != null) {
+                            evaluation = "Engine nicht verfügbar"
+                            engineInfo = error
+                        } else {
+                            engineInfo = "Stellungsanalyse abgeschlossen."
+                            if (bestMove != null) line += "\nBester Zug: " + bestMove
+                        }
+                    }
+                })
+            }
+            Text(evaluation, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Ink)
+            Text(line, color = Muted, fontSize = 12.sp)
+        }
+
+        CardBlock {
+            SectionEyebrow("ZUG-FÜR-ZUG-ANALYSE")
+            Text("Gesamte Partie analysieren", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+            Text(
+                if (hasMoves) "Die gespeicherte PGN enthält eine Zugfolge. Stockfish bewertet jede Stellung vor und nach jedem Halbzug."
+                else "Spiele eine Partie oder importiere zuerst eine PGN-Datei im Spielbereich.",
+                color = Muted,
+                fontSize = 12.sp
+            )
+            ActionButton(
+                if (gameRunning) "Partie wird analysiert …" else "Alle Züge mit Stockfish prüfen · Tiefe 8",
+                enabled = hasMoves && !gameRunning
+            ) {
+                gameRunning = true
+                gameProgress = 0
+                gameTotal = 0
+                gameError = ""
+                reviews = emptyList()
+                StockfishRunner.analyzePgn(
+                    context = context,
+                    pgn = pgn,
+                    depth = 8,
+                    onProgress = { done, total ->
+                        android.os.Handler(android.os.Looper.getMainLooper()).post {
+                            gameProgress = done
+                            gameTotal = total
+                        }
+                    },
+                    onFinished = { result, error ->
+                        android.os.Handler(android.os.Looper.getMainLooper()).post {
+                            gameRunning = false
+                            if (error != null) {
+                                gameError = error
+                            } else if (result != null) {
+                                reviews = result.reviews
+                                gameProgress = result.reviews.size + 1
+                                gameTotal = result.reviews.size + 1
+                                engineInfo = "Partieanalyse abgeschlossen · Stockfish-Tiefe " + result.engineDepth
+                            }
+                        }
+                    }
+                )
+            }
+            if (gameRunning && gameTotal > 0) {
+                LinearProgressIndicator(
+                    progress = { gameProgress.toFloat() / gameTotal.toFloat() },
+                    modifier = Modifier.fillMaxWidth(),
+                    color = Warm
+                )
+                Text("Stellungen bewertet: " + gameProgress + " / " + gameTotal, color = Muted, fontSize = 11.sp)
+            }
+            if (gameError.isNotBlank()) Text(gameError, color = Color(0xFF9A4A36), fontSize = 12.sp)
+            if (reviews.isNotEmpty()) {
+                Divider(color = Line)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Zugbewertung", Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                    Text(reviews.size.toString() + " Halbzüge", color = Muted, fontSize = 11.sp)
                 }
-            }, onFinished = { bestMove, error ->
-                android.os.Handler(android.os.Looper.getMainLooper()).post {
-                    running = false
-                    if (error != null) {
-                        evaluation = "Engine nicht verfügbar"
-                        engineInfo = error
-                    } else {
-                        engineInfo = "Analyse abgeschlossen."
-                        if (bestMove != null) line += "\nBester Zug (UCI): " + bestMove
+                reviews.forEachIndexed { index, review ->
+                    Column(
+                        Modifier.fillMaxWidth().background(Page, RoundedCornerShape(10.dp)).padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text((index + 1).toString() + ". " + review.san, Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                            Text(moveQualityLabel(review.quality), color = Warm, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                        val loss = review.centipawnLoss
+                        Text(
+                            if (loss == null) "Centipawn-Verlust: nicht verfügbar (z. B. Mattbewertung)"
+                            else "Centipawn-Verlust: " + loss + " cp",
+                            color = Muted,
+                            fontSize = 11.sp
+                        )
+                        if (review.bestMoveSan != null) {
+                            Text("Engine-Vorschlag: " + review.bestMoveSan, color = Muted, fontSize = 11.sp)
+                        }
                     }
                 }
-            })
+                Text(
+                    "Die Bewertung basiert auf Stockfish-Stellungen und Centipawn-Verlust. Eine automatische Brillant-Einstufung wird in dieser Version noch nicht vergeben.",
+                    color = Muted,
+                    fontSize = 11.sp
+                )
+            }
         }
-        Text(evaluation, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Ink)
-        Text(line, color = Muted, fontSize = 12.sp)
     }
 }
